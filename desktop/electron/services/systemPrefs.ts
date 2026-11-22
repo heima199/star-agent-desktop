@@ -14,7 +14,7 @@ export type SystemPrefs = {
 }
 
 export type SystemPrefsState = SystemPrefs & {
-  /** Launch at login registers the installed executable; dev runs only store the choice. */
+  /** Launch at login registers the installed executable; dev and `--user-data-dir` runs only store the choice. */
   openAtLoginSupported: boolean
 }
 
@@ -59,10 +59,19 @@ function applyPreventSleep(enabled: boolean): void {
   }
 }
 
+/**
+ * Whether this run owns the login item. A dev run would register the bare
+ * electron.exe. A `--user-data-dir` run (a test or smoke copy, a separate
+ * profile) must stay out as well: the product has one login item, which the OS
+ * starts without that switch, so registering would point the installed app's
+ * entry at the copy, and a stored "off" would remove it.
+ */
+function managesLoginItem(app: App): boolean {
+  return app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')
+}
+
 function applyOpenAtLogin(app: App, enabled: boolean): void {
-  // In a dev run this would register the bare electron.exe, so only the
-  // installed app touches the login items.
-  if (!app.isPackaged || (process.platform !== 'win32' && process.platform !== 'darwin')) return
+  if (!managesLoginItem(app) || (process.platform !== 'win32' && process.platform !== 'darwin')) return
   try {
     app.setLoginItemSettings({ openAtLogin: enabled })
   } catch (error) {
@@ -77,7 +86,7 @@ export function applySystemPrefs(app: App): void {
 }
 
 export function systemPrefsState(app: App): SystemPrefsState {
-  return { ...readSystemPrefs(app), openAtLoginSupported: app.isPackaged }
+  return { ...readSystemPrefs(app), openAtLoginSupported: managesLoginItem(app) }
 }
 
 export function updateSystemPrefs(app: App, patch: Partial<SystemPrefs>): SystemPrefsState {

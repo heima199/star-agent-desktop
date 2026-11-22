@@ -95,7 +95,7 @@ export function StarGeneralSection({ onAdvanced }: { onAdvanced: () => void }) {
       {desktop ? (
         <SettingsSection title="系统">
           <SettingsGroup>
-            <SettingsSwitchRow title="开机自动启动" description={prefs && !prefs.openAtLoginSupported ? '安装版生效；开发运行时只保存选择' : `登录系统后自动打开 ${brand.name}`} checked={Boolean(prefs?.openAtLogin)} disabled={!prefs} onChange={checked => updatePrefs({ openAtLogin: checked })} />
+            <SettingsSwitchRow title="开机自动启动" description={prefs && !prefs.openAtLoginSupported ? '安装版正常启动时生效；这次运行只保存选择' : `登录系统后自动打开 ${brand.name}`} checked={Boolean(prefs?.openAtLogin)} disabled={!prefs} onChange={checked => updatePrefs({ openAtLogin: checked })} />
             <SettingsSwitchRow title="关闭窗口时最小化到托盘" description="关闭后在托盘继续运行定时任务与远程控制；关闭此项则退出应用" checked={Boolean(prefs?.closeToTray)} disabled={!prefs} onChange={checked => updatePrefs({ closeToTray: checked })} />
             <SettingsSwitchRow title="防止电脑自动休眠" description={`${brand.name} 运行期间保持电脑唤醒，长任务不中断`} checked={Boolean(prefs?.preventSleep)} disabled={!prefs} onChange={checked => updatePrefs({ preventSleep: checked })} />
           </SettingsGroup>

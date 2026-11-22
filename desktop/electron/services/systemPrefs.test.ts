@@ -8,16 +8,17 @@ vi.mock('electron', () => ({
   powerSaveBlocker: { start: () => 1, stop: () => {}, isStarted: () => false },
 }))
 
-import { applySystemPrefs, DEFAULT_SYSTEM_PREFS, readSystemPrefs, updateSystemPrefs } from './systemPrefs'
+import { applySystemPrefs, DEFAULT_SYSTEM_PREFS, readSystemPrefs, systemPrefsState, updateSystemPrefs } from './systemPrefs'
 
 const dirs: string[] = []
 
-function fakeApp(isPackaged: boolean, stored?: Record<string, unknown>) {
+function fakeApp(isPackaged: boolean, stored?: Record<string, unknown>, switches: string[] = []) {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'star-prefs-'))
   dirs.push(userData)
   if (stored) fs.writeFileSync(path.join(userData, 'star-system-prefs.json'), JSON.stringify(stored), 'utf8')
   const setLoginItemSettings = vi.fn()
-  const app = { isPackaged, getPath: () => userData, setLoginItemSettings } as unknown as App
+  const commandLine = { hasSwitch: (name: string) => switches.includes(name) }
+  const app = { isPackaged, getPath: () => userData, setLoginItemSettings, commandLine } as unknown as App
   return { app, setLoginItemSettings, userData }
 }
 
@@ -53,6 +54,29 @@ describe('system prefs', () => {
     applySystemPrefs(app)
     expect(readSystemPrefs(app).openAtLogin).toBe(true)
     expect(setLoginItemSettings).not.toHaveBeenCalled()
+  })
+
+  // A copy started with --user-data-dir (a test or smoke run, a separate
+  // profile) shares the product's one login item with the installed app:
+  // registering pointed that entry at the copy, and a stored "off" removed it.
+  it('leaves the login item alone when the run was given --user-data-dir', () => {
+    const copy = fakeApp(true, undefined, ['user-data-dir'])
+    applySystemPrefs(copy.app)
+    expect(copy.setLoginItemSettings).not.toHaveBeenCalled()
+    expect(systemPrefsState(copy.app)).toMatchObject({ openAtLogin: true, openAtLoginSupported: false })
+
+    // The choice is still stored for that profile; nothing is applied.
+    expect(updateSystemPrefs(copy.app, { openAtLogin: false })).toMatchObject({ openAtLogin: false, openAtLoginSupported: false })
+    expect(JSON.parse(fs.readFileSync(path.join(copy.userData, 'star-system-prefs.json'), 'utf8'))).toMatchObject({ openAtLogin: false })
+    expect(copy.setLoginItemSettings).not.toHaveBeenCalled()
+
+    const turnedOff = fakeApp(true, { openAtLogin: false }, ['user-data-dir'])
+    applySystemPrefs(turnedOff.app)
+    expect(turnedOff.setLoginItemSettings).not.toHaveBeenCalled()
+
+    // The installed app, started normally, still owns it.
+    expect(systemPrefsState(fakeApp(true).app).openAtLoginSupported).toBe(true)
+    expect(systemPrefsState(fakeApp(false).app).openAtLoginSupported).toBe(false)
   })
 
   it('stores a change and reads it back for the same profile only', () => {
