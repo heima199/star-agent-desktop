@@ -1,3 +1,4 @@
+import { resolveAppDataDir } from '../../utils/appDataDir.js'
 import * as fs from 'fs/promises'
 import { migrateScheduledTasks } from './scheduledTaskMigrations.js'
 import * as os from 'os'
@@ -376,16 +377,16 @@ function buildManagedSettingsForMigratedProvider(provider: JsonObject | undefine
 
 async function migrateLegacyRootProviders(
   configDir: string,
-  ccHahaDir: string,
+  appDataDir: string,
   report: MigrationReport,
 ): Promise<void> {
-  const targetPath = path.join(ccHahaDir, 'providers.json')
+  const targetPath = path.join(appDataDir, 'providers.json')
   try {
     await fs.access(targetPath)
     return
   } catch (error) {
     if (errnoCode(error) !== 'ENOENT') {
-      report.failures.push(`cc-haha/providers.json: ${error instanceof Error ? error.message : String(error)}`)
+      report.failures.push(`${path.basename(appDataDir)}/providers.json: ${error instanceof Error ? error.message : String(error)}`)
       return
     }
   }
@@ -400,9 +401,9 @@ async function migrateLegacyRootProviders(
     if (!migrated) return
 
     await writeJsonFile(targetPath, migrated)
-    report.migratedEntries.push('providers.json -> cc-haha/providers.json')
+    report.migratedEntries.push(`providers.json -> ${path.basename(appDataDir)}/providers.json`)
 
-    const settingsPath = path.join(ccHahaDir, 'settings.json')
+    const settingsPath = path.join(appDataDir, 'settings.json')
     const settings = await readJsonFile(settingsPath).catch(() => ({ missing: false, value: undefined, raw: '' }))
     if (!settings.missing) return
 
@@ -415,7 +416,7 @@ async function migrateLegacyRootProviders(
     )
     if (managedSettings) {
       await writeJsonFile(settingsPath, managedSettings)
-      report.migratedEntries.push('providers.json -> cc-haha/settings.json')
+      report.migratedEntries.push(`providers.json -> ${path.basename(appDataDir)}/settings.json`)
     }
   } catch (error) {
     if (error instanceof SyntaxError) {
@@ -428,7 +429,7 @@ async function migrateLegacyRootProviders(
 
 async function runPersistentStorageMigrations(configDir: string): Promise<MigrationReport> {
   const report: MigrationReport = { migratedEntries: [], failures: [] }
-  const ccHahaDir = path.join(configDir, 'cc-haha')
+  const appDataDir = resolveAppDataDir(configDir)
 
   // Task definitions are user-authored data: never quarantine/reset malformed JSON.
   const tasksPath = path.join(configDir, 'scheduled_tasks.json')
@@ -446,17 +447,17 @@ async function runPersistentStorageMigrations(configDir: string): Promise<Migrat
     report.failures.push(`scheduled_tasks.json: ${error instanceof Error ? error.message : String(error)}`)
   }
 
-  await migrateLegacyRootProviders(configDir, ccHahaDir, report)
+  await migrateLegacyRootProviders(configDir, appDataDir, report)
 
   await migrateJsonEntry(
-    path.join(ccHahaDir, 'providers.json'),
-    'cc-haha/providers.json',
+    path.join(appDataDir, 'providers.json'),
+    `${path.basename(appDataDir)}/providers.json`,
     report,
     migrateProvidersIndex,
   )
   await migrateJsonEntry(
-    path.join(ccHahaDir, 'settings.json'),
-    'cc-haha/settings.json',
+    path.join(appDataDir, 'settings.json'),
+    `${path.basename(appDataDir)}/settings.json`,
     report,
     migrateManagedSettings,
   )

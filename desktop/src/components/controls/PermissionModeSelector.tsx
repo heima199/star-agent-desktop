@@ -103,14 +103,11 @@ export const PermissionModeSelector = forwardRef<PermissionModeSelectorHandle, P
   const activeTabId = sessionId ?? selectedTabId
   const sideChat = useSideChatStore(s => activeTabId ? s.entries[activeTabId] : undefined)
   const sessions = useSessionStore((s) => s.sessions)
-  const chatState = useChatStore((s) =>
-    activeTabId ? s.sessions[activeTabId]?.chatState ?? 'idle' : 'idle',
-  )
-  const isTurnActive = chatState !== 'idle'
-  const isTurnActiveNow = (tabId: string | null) => {
-    if (!tabId) return false
-    return (useChatStore.getState().sessions[tabId]?.chatState ?? 'idle') !== 'idle'
-  }
+  // Deliberately no "turn running" guard: the permission level stays visible
+  // and switchable mid-turn. The server queues `set_permission_mode` behind the
+  // running turn (enqueueRuntimeTransition / deferred restart), so a pick made
+  // now takes effect safely instead of being refused. Only the stale-tab guard
+  // (`interactionTabIdRef`) remains.
   const [open, setOpen] = useState(false)
   const [confirmDialog, setConfirmDialog] = useState(false)
   const [autoDialog, setAutoDialog] = useState(false)
@@ -120,6 +117,24 @@ export const PermissionModeSelector = forwardRef<PermissionModeSelectorHandle, P
   const menuRef = useRef<HTMLDivElement>(null)
 
   const isControlled = value !== undefined
+  /**
+   * What the user picks is what they get, and it stays: the choice becomes the
+   * default for new sessions too, and the current session shows it at once.
+   * Sending only to a live session used to drop the pick when there was none
+   * (the new-session page, a session not connected yet), and the next session
+   * fell back to 手动批准.
+   */
+  const applyMode = (tabId: string | null, mode: PermissionMode) => {
+    if (isControlled) {
+      onChange?.(mode)
+      return
+    }
+    void useSettingsStore.getState().setPermissionMode(mode)
+    if (tabId) {
+      setSessionPermissionMode(tabId, mode)
+      useSessionStore.getState().updateSessionPermissionMode(tabId, mode)
+    }
+  }
   const PERMISSION_ITEMS: Array<{
     value: PermissionMode
     label: string
@@ -185,15 +200,6 @@ export const PermissionModeSelector = forwardRef<PermissionModeSelectorHandle, P
   const menuId = useId()
 
   useEffect(() => {
-    if (isTurnActive) {
-      setOpen(false)
-      setConfirmDialog(false)
-      setAutoDialog(false)
-      interactionTabIdRef.current = null
-    }
-  }, [isTurnActive])
-
-  useEffect(() => {
     if (
       (open || confirmDialog || autoDialog) &&
       activeTabId !== interactionTabIdRef.current
@@ -209,7 +215,6 @@ export const PermissionModeSelector = forwardRef<PermissionModeSelectorHandle, P
 
   const openMenu = useCallback(() => {
     const actionTabId = sessionId ?? useTabStore.getState().activeTabId
-    if ((useChatStore.getState().sessions[actionTabId ?? '']?.chatState ?? 'idle') !== 'idle') return
     interactionTabIdRef.current = actionTabId
     setOpen(true)
   }, [sessionId])
@@ -235,8 +240,7 @@ export const PermissionModeSelector = forwardRef<PermissionModeSelectorHandle, P
           onClick={() => {
             const actionTabId = sessionId ?? useTabStore.getState().activeTabId
             if (
-              actionTabId !== interactionTabIdRef.current ||
-              isTurnActiveNow(actionTabId)
+              actionTabId !== interactionTabIdRef.current
             ) {
               setOpen(false)
               setConfirmDialog(false)
@@ -254,11 +258,7 @@ export const PermissionModeSelector = forwardRef<PermissionModeSelectorHandle, P
               setConfirmDialog(true)
               return
             }
-            if (isControlled) {
-              onChange?.(item.value)
-            } else {
-              if (actionTabId) setSessionPermissionMode(actionTabId, item.value)
-            }
+            applyMode(actionTabId, item.value)
             setOpen(false)
             interactionTabIdRef.current = null
           }}
@@ -301,7 +301,6 @@ export const PermissionModeSelector = forwardRef<PermissionModeSelectorHandle, P
       <button
         onClick={() => {
           const actionTabId = sessionId ?? useTabStore.getState().activeTabId
-          if (isTurnActiveNow(actionTabId)) return
           if (open) {
             setOpen(false)
             interactionTabIdRef.current = null
@@ -310,20 +309,15 @@ export const PermissionModeSelector = forwardRef<PermissionModeSelectorHandle, P
           interactionTabIdRef.current = actionTabId
           setOpen(true)
         }}
-        disabled={isTurnActive}
         aria-label={MODE_LABELS[currentMode]}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        title={isTurnActive ? t('permMode.disabledDuringTurn') : (glyphOnly ? MODE_LABELS[currentMode] : undefined)}
+        title={glyphOnly ? MODE_LABELS[currentMode] : undefined}
         // `shrink-0` / `whitespace-nowrap`: it shares the composer toolbar with
         // the run-location pill, whose branch name can be arbitrarily long.
         // Without these the label wrapped to two lines and grew the whole row.
-        className={`flex shrink-0 items-center whitespace-nowrap text-[var(--color-text-secondary)] transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-border-focus)] ${
-          isTurnActive
-            ? 'opacity-50 cursor-not-allowed'
-            : `hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)] ${open ? 'bg-[var(--color-surface-hover)] text-[var(--color-text-primary)]' : ''}`
-        } ${compactButtonClass}`}
+        className={`flex shrink-0 items-center whitespace-nowrap text-[var(--color-text-secondary)] transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-border-focus)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)] ${open ? 'bg-[var(--color-surface-hover)] text-[var(--color-text-primary)]' : ''} ${compactButtonClass}`}
       >
         {glyphOnly ? (
           <TriggerIcon data-mode-icon={currentMode} aria-hidden="true" size={isMobile ? 18 : 14} strokeWidth={1.75} />
@@ -414,18 +408,13 @@ export const PermissionModeSelector = forwardRef<PermissionModeSelectorHandle, P
             onClick: () => {
               const actionTabId = sessionId ?? useTabStore.getState().activeTabId
               if (
-                actionTabId !== interactionTabIdRef.current ||
-                isTurnActiveNow(actionTabId)
+                actionTabId !== interactionTabIdRef.current
               ) {
                 setConfirmDialog(false)
                 interactionTabIdRef.current = null
                 return
               }
-              if (isControlled) {
-                onChange?.('bypassPermissions')
-              } else if (actionTabId) {
-                setSessionPermissionMode(actionTabId, 'bypassPermissions')
-              }
+              applyMode(actionTabId, 'bypassPermissions')
               setConfirmDialog(false)
               interactionTabIdRef.current = null
             },
@@ -445,8 +434,7 @@ export const PermissionModeSelector = forwardRef<PermissionModeSelectorHandle, P
         onConfirm={async () => {
           const actionTabId = sessionId ?? useTabStore.getState().activeTabId
           if (
-            actionTabId !== interactionTabIdRef.current ||
-            isTurnActiveNow(actionTabId)
+            actionTabId !== interactionTabIdRef.current
           ) {
             setAutoDialog(false)
             interactionTabIdRef.current = null
@@ -460,16 +448,11 @@ export const PermissionModeSelector = forwardRef<PermissionModeSelectorHandle, P
             }
             const confirmedTabId = sessionId ?? useTabStore.getState().activeTabId
             if (
-              confirmedTabId !== interactionTabIdRef.current ||
-              isTurnActiveNow(confirmedTabId)
+              confirmedTabId !== interactionTabIdRef.current
             ) {
               return
             }
-            if (isControlled) {
-              onChange?.('auto')
-            } else if (confirmedTabId) {
-              setSessionPermissionMode(confirmedTabId, 'auto')
-            }
+            applyMode(confirmedTabId, 'auto')
             setAutoDialog(false)
             interactionTabIdRef.current = null
           } catch (err) {

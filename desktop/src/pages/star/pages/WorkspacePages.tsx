@@ -7,6 +7,7 @@ import { getStarBrandName, useStarBrand } from '../../../stores/starBrandStore'
 import { useStarWorkbenchStore, type BoardColumn } from '../../../stores/starWorkbenchStore'
 import { seedStarComposer } from '../../../components/star/starComposerSeed'
 import { openStarPage } from '../../../components/star/starPages'
+import { openScheduledTasks } from '../../../components/tasks/scheduledView'
 import { startDesignProject } from '../design/designModel'
 import { openConnector } from '../market/marketActions'
 import { formatDue, isOverdue } from '../calendar/calendarModel'
@@ -42,9 +43,9 @@ export function BoardPage() {
   }
 
   return (
-    <StarPageShell icon={Kanban} title="看板" description={`把任务拖到对应的列；点「交给 ${brand.name}」会在新对话里开始处理这项任务。截止日期在日历里排。`}
+    <StarPageShell icon={Kanban} title="看板" description={`把任务拖到对应的列；点「交给 ${brand.name}」会在新对话里开始处理这项任务。截止日期在定时任务的日历里排。`}
       actions={(
-        <button type="button" onClick={() => openStarPage('calendar')} className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-[13px] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]">
+        <button type="button" onClick={() => openScheduledTasks('calendar')} className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-[13px] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)]">
           <CalendarDays size={14} aria-hidden="true" />在日历中查看
         </button>
       )}>

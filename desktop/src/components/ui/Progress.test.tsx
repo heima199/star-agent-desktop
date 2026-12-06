@@ -51,6 +51,17 @@ describe('Progress', () => {
     expect(screen.getByTestId('probe')).toHaveAttribute('id', 'load-bar')
   })
 
+  // 苹果风格的彩色用量条：渐变铺满整条轨道，只露出已用部分（不是把渐变挤进已用的宽度里）。
+  it('reveals the full-width spectrum up to the value with tone="spectrum"', () => {
+    render(<Progress value={25} tone="spectrum" label="Usage" />)
+    const bar = screen.getByRole('progressbar', { name: 'Usage' })
+    expect(bar).toHaveAttribute('aria-valuenow', '25')
+    const fill = bar.querySelector('[data-progress-fill="spectrum"]') as HTMLElement
+    expect(fill).toHaveClass('progress-spectrum-fill')
+    expect(fill.style.clipPath).toBe('inset(0 75% 0 0 round 9999px)')
+    expect(fill.style.width).toBe('')
+  })
+
   it('sets the fill width from the value', () => {
     const { container } = render(<Progress label="Uploading" value={30} />)
     expect((container.querySelector('[role="progressbar"] > div') as HTMLElement).style.width).toBe('30%')

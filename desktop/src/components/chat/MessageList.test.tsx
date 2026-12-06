@@ -6580,10 +6580,10 @@ describe('MessageList nested tool calls', () => {
     expect(assistantActions?.getAttribute('data-placement')).toBe('inline')
     expect(assistantActions?.className).not.toContain('absolute')
     expect(userTime.getAttribute('title')).toBe(formatExactMessageTimestamp(userTimestamp, 'en'))
-    // The closing reply's bar is not hover-gated: it is rare and deliberate now,
-    // so hiding it until hover would only make a present affordance hard to find.
-    expect(assistantActions?.className).not.toContain('opacity-0')
-    expect(assistantActions?.className).not.toContain('pointer-events-none')
+    // t3-style (2026-12): the closing reply's bar waits for a hover or focus,
+    // so a finished answer reads as plain text.
+    expect(assistantActions?.className).toContain('group-hover:opacity-100')
+    expect(assistantActions?.className).toContain('group-focus-within:opacity-100')
   })
 
   describe('turn completion footer (#1151)', () => {
@@ -6628,7 +6628,8 @@ describe('MessageList nested tool calls', () => {
           .getByRole('button', { name: 'Copy reply' })
           .closest('[data-message-actions]'),
       )
-      expect(footer?.className).not.toContain('opacity-0')
+      // Shown on hover or keyboard focus, like t3's message actions.
+      expect(footer?.className).toContain('group-hover:opacity-100')
     })
 
     it('measures each turn from its own prompt', () => {

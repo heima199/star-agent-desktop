@@ -1,3 +1,4 @@
+import { resolveAppDataDir } from '../../utils/appDataDir.js'
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs'
 import path from 'node:path'
@@ -73,7 +74,7 @@ export class MobilePushService {
   private lastError?: string
   private readonly file: string
   constructor(private deps: { transport: PushTransport; activities(): MobileActivity[] | Promise<MobileActivity[]>; summary(id: string): Promise<{ title?: string } | null>; directory?: string; now?: () => number }) {
-    this.file = path.join(deps.directory ?? path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'cc-haha'), 'mobile-push.json')
+    this.file = path.join(deps.directory ?? resolveAppDataDir(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')), 'mobile-push.json')
   }
   private signature(activity: MobileActivity) { return `${activity.activityState}:${activity.requestId ?? ''}:${Boolean(activity.stalled)}:${activity.terminalOutcome ?? ''}:${activity.completedAt ?? ''}` }
   private now() { return this.deps.now?.() ?? Date.now() }
@@ -188,7 +189,7 @@ export class MobilePushService {
           if (generation !== this.generation) return
           if (latest ? this.signature(latest) !== signature : activity.activityState !== 'idle' || hasSuccessfulCompletion(activity)) { this.retries.delete(retryKey); continue }
           if (!this.active(registration) || !this.stored!.registrations.includes(registration)) continue
-          const title = summary?.title?.slice(0, 100) || 'cc-haha 会话'
+          const title = summary?.title?.slice(0, 100) || '未命名会话'
           const data = { hostId: registration.hostId, sessionId: activity.id, ...(activity.requestId ? { requestId: activity.requestId } : {}), eventType: event ?? activity.activityState }
           const tool = activity.activityState === 'waiting' && activity.requestId && activity.toolName && registration.preferences.decisions && !inQuietHours(registration, this.now()) && !(typeof activity.autoAnswerDeadline === 'number' && activity.autoAnswerDeadline <= this.now()) && !['AskUserQuestion', 'ExitPlanMode', 'ComputerUse'].includes(activity.toolName)
           const body = event === 'decision' ? activity.preview || '需要你做决定' : event === 'error' ? activity.stalled ? '超过 5 分钟没有进展，请打开查看' : '任务遇到错误，请打开查看' : '任务已完成'

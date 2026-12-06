@@ -5991,7 +5991,7 @@ describe('chatStore history mapping', () => {
     })
   })
 
-  it('connects a scoped pet client without fetching transcript, commands, or tasks', () => {
+  it('connects a scoped minimal-bootstrap client without fetching transcript, commands, or tasks', () => {
     useChatStore.getState().connectToSession(TEST_SESSION_ID, {
       prewarm: false,
       applyRuntimeSelection: false,
@@ -10479,7 +10479,7 @@ describe('chatStore history mapping', () => {
     expect(updateSessionPermissionModeMock).toHaveBeenCalledWith('session-1', 'acceptEdits')
   })
 
-  it('does not send permission mode updates while the session turn is active', () => {
+  it('sends permission mode updates while the session turn is active (server queues them)', () => {
     useChatStore.setState({
       sessions: {
         'session-1': makeSession({ chatState: 'thinking' }),
@@ -10488,7 +10488,7 @@ describe('chatStore history mapping', () => {
 
     useChatStore.getState().setSessionPermissionMode('session-1', 'acceptEdits')
 
-    expect(sendMock).not.toHaveBeenCalledWith('session-1', {
+    expect(sendMock).toHaveBeenCalledWith('session-1', {
       type: 'set_permission_mode',
       mode: 'acceptEdits',
     })
@@ -17034,8 +17034,9 @@ describe('chatStore inactive complete-page retention', () => {
   }))
 
   beforeEach(async () => {
-    const { readFileSync } = await import('node:fs')
-    imageData = `data:image/png;base64,${readFileSync('src/assets/pets/action-sheet-guide.zh.png').toString('base64')}`
+    // 约 250KB 的真实 PNG（与之前借用的桌宠示意图同等体积），20 个会话才会超出保留预算。
+    const { noisePng } = await import('../test/fixtures/png')
+    imageData = `data:image/png;base64,${Buffer.from(noisePng(250, 250)).toString('base64')}`
     const { useTabStore } = await import('./tabStore')
     tabStoreSnapshot.tabs = []
     tabStoreSnapshot.activeTabId = null

@@ -1708,7 +1708,7 @@ describe('settingsStore theme persistence', () => {
     document.documentElement.style.colorScheme = ''
   })
 
-  it('falls back to the pure white theme when user settings have no theme', async () => {
+  it('falls back to the default 深色 theme when user settings have no theme', async () => {
     vi.doMock('../api/settings', () => ({
       settingsApi: {
         getUser: vi.fn().mockResolvedValue({}),
@@ -1751,9 +1751,9 @@ describe('settingsStore theme persistence', () => {
 
     await useSettingsStore.getState().fetchAll()
 
-    expect(useUIStore.getState().theme).toBe('white')
-    expect(document.documentElement.getAttribute('data-theme')).toBe('white')
-    expect(document.documentElement.style.colorScheme).toBe('light')
+    expect(useUIStore.getState().theme).toBe('dark')
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+    expect(document.documentElement.style.colorScheme).toBe('dark')
     teardownTheme()
   })
 

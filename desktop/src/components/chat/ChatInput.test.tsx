@@ -42,15 +42,6 @@ const mocks = vi.hoisted(() => ({
   dialogOpen: vi.fn(),
   webviewDragHandlers: [] as Array<(event: { payload: unknown }) => void>,
   webviewUnlisten: vi.fn(),
-  voiceSupported: vi.fn(() => false),
-  voiceStartRecording: vi.fn(),
-  voiceTranscribe: vi.fn(),
-  voiceCatalog: vi.fn(async () => ({
-    supported: false,
-    providers: [],
-    preferences: { enabled: false, providerId: 'sensevoice-local', language: 'auto', downloadSource: 'auto' },
-    limits: { maxAudioSeconds: 60, maxAudioBytes: 1_000_000 },
-  })),
   /** The props ChatInput last gave the mocked ModelSelector. */
   modelSelector: {} as {
     disabled?: boolean
@@ -79,24 +70,6 @@ vi.mock('../../api/sessionCollaboration', () => ({ sessionCollaborationApi: { li
 vi.mock('../../api/composerReferences', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../api/composerReferences')>(),
   composerReferencesApi: { list: mocks.listReferences },
-}))
-
-vi.mock('@/api/voice', () => ({
-  voiceApi: {
-    catalog: mocks.voiceCatalog,
-    transcribe: mocks.voiceTranscribe,
-    providerStatus: vi.fn(),
-    updatePreferences: vi.fn(),
-    prepare: vi.fn(),
-    cancelPrepare: vi.fn(),
-    removeAssets: vi.fn(),
-  },
-}))
-
-vi.mock('@/features/voiceInput/recorder', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/features/voiceInput/recorder')>()),
-  isVoiceCaptureSupported: mocks.voiceSupported,
-  startRecording: mocks.voiceStartRecording,
 }))
 
 vi.mock('../../api/agents', () => ({
@@ -163,8 +136,7 @@ import { ChatInput } from './ChatInput'
 import { ComposerPlaceholderProvider, ComposerTrayProvider } from './composerTray'
 import { ModelPolicyProvider } from '@/lib/modelPolicy'
 import { useStarStore } from '../../stores/starStore'
-import { getComposerElement, getComposerText, getComposerView, setComposerSelection, setComposerText } from './composerTestUtils'
-import { useVoiceInputStore } from '../../stores/voiceInputStore'
+import { getComposerElement, getComposerText, setComposerText } from './composerTestUtils'
 import { useChatStore, type RepositoryLaunchDraftState } from '../../stores/chatStore'
 import { useSessionStore } from '../../stores/sessionStore'
 import { useSessionRuntimeStore } from '../../stores/sessionRuntimeStore'
@@ -178,10 +150,7 @@ import { browserHost } from '../../lib/desktopHost/browserHost'
 import { settingsApi } from '../../api/settings'
 import { useCapabilityCatalogStore } from '../../stores/capabilityCatalogStore'
 import type { SlashCommandOption } from '../../types/slashCommand'
-import {
-  captureProjectDisplayNameHydrationRevision,
-  hydrateProjectDisplayNames,
-} from '../../stores/projectDisplayNameStore'
+import { hydrateProjectDisplayNames } from '../../stores/projectDisplayNameStore'
 
 /**
  * Opens the run-location pill's menu. Directory, branch and worktree all live
@@ -270,8 +239,6 @@ describe('ChatInput file mentions', () => {
     useSideChatStore.setState({ entries: {} })
     useTeamPlanStore.setState({ bySession: {} })
     useTeamStore.setState({ workbenchesBySession: {} })
-    mocks.voiceSupported.mockReturnValue(false)
-    useVoiceInputStore.setState({ catalog: null, loading: false, error: null })
     mocks.sideOpen.mockResolvedValue('side-tab')
     mocks.createRepositoryBranch.mockReset()
     act(() => {
@@ -675,6 +642,27 @@ describe('ChatInput file mentions', () => {
     expect(getComposerText()).toBe('draft before switching project')
   })
 
+  // Claude 桌面端的一行输入框：空着时「+」、输入、发送同排；写成两行就展开成两层，清空后收回一行。
+  it('keeps an empty composer on one row and opens it into two once the text breaks', async () => {
+    render(<ChatInput />)
+    const panel = screen.getByTestId('chat-input-panel')
+    expect(panel).toHaveAttribute('data-composer-layout', 'inline')
+    expect(panel).toHaveClass('composer-inline')
+    expect(screen.getByTestId('chat-input-toolbar')).toHaveClass('composer-toolbar')
+
+    act(() => useChatStore.getState().queueComposerPrefill(sessionId, { text: 'first line\nsecond line' }))
+    await waitFor(() => expect(panel).toHaveAttribute('data-composer-layout', 'stacked'))
+    expect(panel).not.toHaveClass('composer-inline')
+
+    act(() => setComposerText(''))
+    await waitFor(() => expect(panel).toHaveAttribute('data-composer-layout', 'inline'))
+  })
+
+  it('keeps the new-session composer in its taller two-row layout', () => {
+    render(<ChatInput variant="hero" />)
+    expect(screen.getByTestId('chat-input-panel')).toHaveAttribute('data-composer-layout', 'stacked')
+  })
+
   it('restores path-only files and images from an edit fallback without losing their paths', async () => {
     render(<ChatInput compact />)
     act(() => useChatStore.getState().queueComposerPrefill(sessionId, {
@@ -997,16 +985,19 @@ describe('ChatInput file mentions', () => {
     expect(leading).toHaveClass('min-w-0', 'shrink')
     expect(trailing).toHaveClass('shrink-0')
     expect(trailing).not.toHaveClass('min-w-max')
-    expect(trailing).toContainElement(screen.getByTestId('model-selector-shell'))
+    // Claude-desktop layout: model, permission and context live on the status line under the card.
+    const statusLine = screen.getByTestId('composer-status-line')
+    expect(statusLine).toContainElement(screen.getByTestId('model-selector-shell'))
+    expect(trailing).not.toContainElement(screen.getByTestId('model-selector-shell'))
     expect(screen.queryByTestId('agent-profile-control')).not.toBeInTheDocument()
     if (lean) expect(leading).toContainElement(screen.getByTestId('agent-profile-chip'))
-    // Permission leads the trailing group as a quiet glyph; it is not in the leading one.
+    // Permission is a quiet glyph on the status line, right of the model.
     const permission = screen.getByTestId('permission-mode-selector')
     expect(permission).toHaveAttribute('data-trigger', 'quiet')
-    // The trigger is at the card's right: its menu opens leftwards, inside the card.
     expect(permission).toHaveAttribute('data-menu-align', 'right')
-    expect(trailing.firstElementChild).toContainElement(permission)
+    expect(statusLine).toContainElement(permission)
     expect(leading).not.toContainElement(permission)
+    expect(trailing).not.toContainElement(permission)
   })
 
   // STAR Design: 设计页面底部要二级的底部框，展示文件夹和权限配置，不要挤压输入框.
@@ -1029,27 +1020,23 @@ describe('ChatInput file mentions', () => {
 
   // The empty composer says what it is for: STAR Design's chat changes the
   // design, STAR Work hands over tasks, and code stays the wording elsewhere.
-  it('words its placeholder for its host and the STAR mode', async () => {
+  it('words its placeholder for its host, and otherwise without a model name', async () => {
     const previousMode = useStarStore.getState().mode
     try {
       const design = render(<ComposerPlaceholderProvider value="告诉 STAR 要怎么改这个设计"><ChatInput compact /></ComposerPlaceholderProvider>)
       expect(getComposerElement()).toHaveAttribute('data-placeholder', '告诉 STAR 要怎么改这个设计')
       design.unmount()
 
-      useStarStore.setState({ mode: 'work' })
-      const work = render(<ModelPolicyProvider value="star-only"><ChatInput compact /></ModelPolicyProvider>)
-      expect(getComposerElement()).toHaveAttribute('data-placeholder', expect.stringMatching(/to keep going, or hand over the next task\.\.\.$/))
-      work.unmount()
-
-      useStarStore.setState({ mode: 'code' })
-      const code = render(<ModelPolicyProvider value="star-only"><ChatInput compact /></ModelPolicyProvider>)
-      expect(getComposerElement()).toHaveAttribute('data-placeholder', expect.stringMatching(/to edit, debug or explain\.\.\.$/))
-      code.unmount()
-
-      // A build that offers any provider keeps the code wording in every mode.
-      useStarStore.setState({ mode: 'work' })
-      render(<ChatInput compact />)
-      expect(getComposerElement()).toHaveAttribute('data-placeholder', expect.stringMatching(/to edit, debug or explain\.\.\.$/))
+      // One short invitation in every mode: the model picker right below it
+      // already names the model, and a long model id made the hint wrap.
+      for (const [mode, policy] of [['work', 'star-only'], ['code', 'star-only'], ['work', undefined]] as const) {
+        useStarStore.setState({ mode })
+        const view = policy
+          ? render(<ModelPolicyProvider value={policy}><ChatInput compact /></ModelPolicyProvider>)
+          : render(<ChatInput compact />)
+        expect(getComposerElement()).toHaveAttribute('data-placeholder', 'Hand over the next task…')
+        view.unmount()
+      }
       await waitFor(() => expect(mocks.getGitInfo).toHaveBeenCalledWith(sessionId))
     } finally {
       useStarStore.setState({ mode: previousMode })
@@ -1388,10 +1375,7 @@ describe('ChatInput file mentions', () => {
       setQuestionPending(false)
 
       expect(getComposerElement()).toHaveAttribute('contenteditable', 'true')
-      expect(getComposerElement()).toHaveAttribute(
-        'data-placeholder',
-        expect.stringMatching(/^Ask (?!Claude )\S+ to edit, debug or explain\.\.\.$/),
-      )
+      expect(getComposerElement()).toHaveAttribute('data-placeholder', 'Hand over the next task…')
     })
   })
 
@@ -1541,12 +1525,11 @@ describe('ChatInput file mentions', () => {
     expect(panel).toHaveClass('rounded-[var(--radius-xl)]', 'glass-panel--composer')
     expect(panel).not.toHaveClass('rounded-b-none')
 
-    // One pill in the toolbar instead of a three-button bar welded to the
-    // panel's bottom edge — which is what used to square off that edge.
+    // The location is picked under the card, as on the new-session page; the
+    // toolbar keeps no folder / branch chip.
     const pill = await screen.findByRole('button', { name: 'Location: repo / main' })
-    expect(panel).toContainElement(pill)
-    // A 28px toolbar control like its neighbours, not a bordered pill.
-    expect(pill).toHaveClass('h-7')
+    expect(panel).not.toContainElement(pill)
+    expect(screen.queryByTestId('chat-input-toolbar-location')).not.toBeInTheDocument()
     expect(screen.queryByText('Select a project...')).not.toBeInTheDocument()
 
     await openLocationMenu()
@@ -1556,97 +1539,31 @@ describe('ChatInput file mentions', () => {
     expect(within(menu).getByRole('menuitemradio', { name: /Isolated worktree/ })).toBeInTheDocument()
   })
 
-  // Sending the first message used to move the run location from inside the
-  // panel to a chip below it. It stays in the toolbar now and only loses its
-  // affordances, so nothing shifts under the cursor.
-  //
-  // The variant here is `default` on purpose: ActiveSession renders the hero
-  // composer only while the session is empty, so a live session is always the
-  // default one. Asserting this against `hero` passed while the shipped
-  // composer still dropped the chip below the panel.
-  it('swaps the pill for a read-only chip in the same row once the session has messages', async () => {
+  // A session under way shows no folder / branch chip on the composer at all
+  // (the new-session page's project bar is where the folder is chosen). The
+  // toolbar keeps +, permissions, context, model and send.
+  it('shows no folder or branch chip once the session has messages', async () => {
     // beforeEach seeds one message, so this is a live session, not a draft.
     render(<ChatInput variant="default" />)
 
-    const chip = await screen.findByTestId('run-location-readonly')
-    expect(chip).toHaveTextContent('repo')
-    expect(chip).toHaveTextContent('main')
-
-    expect(screen.getByTestId('chat-input-toolbar')).toContainElement(chip)
-    expect(screen.getByTestId('chat-input-panel')).toContainElement(chip)
+    await waitFor(() => expect(mocks.getGitInfo).toHaveBeenCalledWith(sessionId))
+    expect(screen.queryByTestId('run-location-readonly')).not.toBeInTheDocument()
     expect(screen.queryByTestId('run-location-outside')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('chat-input-toolbar-location')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Location/ })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('star-create-button')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Open composer tools' })).toBeInTheDocument()
+    expect(screen.getByTestId('permission-mode-selector')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Run' })).toBeInTheDocument()
   })
 
-  it('reactively uses the active session project root display name while retaining the active worktree path in context', async () => {
-    const worktreePath = '/repo/.claude/worktrees/desktop-main-12345678'
-    useSessionStore.setState({
-      sessions: [{
-        id: sessionId,
-        title: 'Project',
-        createdAt: '2026-05-01T00:00:00.000Z',
-        modifiedAt: '2026-05-01T00:00:00.000Z',
-        messageCount: 1,
-        projectPath: '/repo',
-        projectRoot: '/repo',
-        workDir: worktreePath,
-        workDirExists: true,
-      }],
-      activeSessionId: sessionId,
-    })
-    mocks.getGitInfo.mockResolvedValue({
-      branch: 'main',
-      repoName: 'repo',
-      workDir: worktreePath,
-      changedFiles: 0,
-      worktree: {
-        enabled: true,
-        path: worktreePath,
-        plannedPath: null,
-        sourceWorkDir: '/repo',
-        slug: 'desktop-main-12345678',
-        branch: 'main',
-      },
-    })
-
-    render(<ChatInput />)
-
-    const chip = await screen.findByTestId('run-location-readonly')
-    expect(chip).toHaveTextContent('repo')
-
-    act(() => {
-      hydrateProjectDisplayNames(
-        { '/repo': 'Personal repo' },
-        captureProjectDisplayNameHydrationRevision(),
-      )
-    })
-
-    expect(chip).toHaveTextContent('Personal repo')
-
-    // Once the alias takes over the label, the worktree details tooltip is the
-    // only place still naming the real project root and the active worktree
-    // path — the toolbar variant carries no `title` for a worktree.
-    expect(chip).not.toHaveAttribute('title')
-    fireEvent.mouseEnter(screen.getByTestId('worktree-details-trigger'))
-
-    const tooltip = await screen.findByRole('tooltip')
-    // Exact-text lookups: '/repo' is a prefix of the worktree path, so a
-    // substring assertion would pass even if the project root row went missing.
-    expect(within(tooltip).getByText('/repo')).toBeInTheDocument()
-    expect(within(tooltip).getByText(worktreePath)).toBeInTheDocument()
-  })
-
-  // The narrow layouts never adopted the in-toolbar pill: there is no room for
-  // it beside the model selector, so they keep the location on its own line
-  // below the panel.
-  it('keeps the run location below the panel when the composer column is narrow', async () => {
+  it('shows no run location for a live session on a narrow column either', async () => {
     stubComposerColumnWidth(360)
 
     render(<ChatInput compact />)
 
-    const chip = await screen.findByTestId('run-location-outside')
-    expect(chip).toHaveTextContent('repo')
-    expect(screen.getByTestId('chat-input-panel')).not.toContainElement(chip)
+    await waitFor(() => expect(mocks.getGitInfo).toHaveBeenCalledWith(sessionId))
+    expect(screen.queryByTestId('run-location-outside')).not.toBeInTheDocument()
     expect(screen.queryByTestId('run-location-readonly')).not.toBeInTheDocument()
   })
 
@@ -1655,16 +1572,14 @@ describe('ChatInput file mentions', () => {
   // permission mode to a bare icon even on a column with room to spare — the
   // panel is resizable and the window is not fixed, so its open state says
   // nothing about the width the composer actually got.
-  it('keeps the run location in the toolbar when a workspace panel leaves the column wide', async () => {
+  it('keeps the labelled permission pill when a workspace panel leaves the column wide', async () => {
     stubComposerColumnWidth(580)
 
     render(<ChatInput compact />)
 
-    const chip = await screen.findByTestId('run-location-readonly')
-    expect(screen.getByTestId('chat-input-toolbar')).toContainElement(chip)
-    expect(screen.queryByTestId('run-location-outside')).not.toBeInTheDocument()
-
-    // The same width buys back the labelled permission pill.
+    await waitFor(() => expect(mocks.getGitInfo).toHaveBeenCalledWith(sessionId))
+    expect(screen.queryByTestId('run-location-readonly')).not.toBeInTheDocument()
+    // The width buys back the labelled permission pill.
     expect(screen.getByTestId('permission-mode-selector')).toHaveAttribute('data-compact', 'false')
   })
 
@@ -1842,36 +1757,29 @@ describe('ChatInput file mentions', () => {
 
     render(<ChatInput compact />)
 
-    expect(await screen.findByTestId('run-location-readonly')).toBeInTheDocument()
-    const wide = screen.getByRole('button', { name: 'Run' })
+    const wide = await screen.findByRole('button', { name: 'Run' })
     expect(wide).not.toHaveTextContent('Run')
     expect(wide).toHaveClass('rounded-full', 'h-8', 'w-8')
 
     column.resizeTo(580)
 
-    expect(screen.getByTestId('run-location-readonly')).toBeInTheDocument()
     const narrow = screen.getByRole('button', { name: 'Run' })
     expect(narrow).not.toHaveTextContent('Run')
     expect(narrow).toHaveClass('rounded-full', 'h-8', 'w-8')
   })
 
-  it('moves the run location out of the toolbar as the column is dragged narrow', async () => {
+  it('compacts the permission control, not a location chip, as the column is dragged narrow', async () => {
     const column = stubComposerColumnWidth(580)
 
     render(<ChatInput compact />)
 
-    expect(await screen.findByTestId('run-location-readonly')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('permission-mode-selector')).toHaveAttribute('data-compact', 'false'))
 
     column.resizeTo(360)
 
-    expect(await screen.findByTestId('run-location-outside')).toBeInTheDocument()
-    expect(screen.queryByTestId('run-location-readonly')).not.toBeInTheDocument()
-    expect(screen.getByTestId('permission-mode-selector')).toHaveAttribute('data-compact', 'true')
-
-    column.resizeTo(580)
-
-    expect(await screen.findByTestId('run-location-readonly')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('permission-mode-selector')).toHaveAttribute('data-compact', 'true'))
     expect(screen.queryByTestId('run-location-outside')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('run-location-readonly')).not.toBeInTheDocument()
   })
 
   // The card has one geometry at every width: the old narrow-layout band
@@ -1882,7 +1790,7 @@ describe('ChatInput file mentions', () => {
 
     render(<ChatInput compact />)
 
-    await screen.findByTestId('run-location-readonly')
+    await screen.findByRole('button', { name: 'Run' })
     expect(screen.getByTestId('chat-input-panel')).toHaveClass('p-2')
     expect(screen.getByTestId('chat-input-toolbar')).toHaveClass('pt-1.5')
     expect(screen.getByTestId('chat-input-toolbar').className).not.toMatch(/-m[xy]-\d/)
@@ -1928,8 +1836,10 @@ describe('ChatInput file mentions', () => {
 
     render(<ChatInput variant="hero" />)
 
-    expect(await screen.findByText('repo')).toBeInTheDocument()
-    expect(screen.getByText('main')).toBeInTheDocument()
+    // Context mode: no launch controls to pick a branch, and no chip either.
+    await waitFor(() => expect(mocks.getGitInfo).toHaveBeenCalledWith(sessionId))
+    expect(screen.queryByRole('button', { name: /^Location/ })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('run-location-readonly')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Select branch:/ })).not.toBeInTheDocument()
     expect(screen.queryByText('Current worktree')).not.toBeInTheDocument()
   })
@@ -3475,9 +3385,7 @@ describe('ChatInput file mentions', () => {
     stubComposerColumnWidth(width)
     render(<ChatInput compact />)
     expect(screen.getByTestId('chat-input-toolbar-leading')).toHaveClass('min-w-0', 'shrink')
-    if (width >= 530) {
-      expect(screen.getByTestId('chat-input-toolbar-location')).toHaveClass('min-w-0', 'flex-1')
-    }
+    expect(screen.queryByTestId('chat-input-toolbar-location')).not.toBeInTheDocument()
     expect(screen.getByTestId('chat-input-toolbar-trailing')).toHaveClass('shrink-0', 'justify-end')
     expect(screen.getByTestId('model-selector-shell')).toHaveClass('shrink-0')
     expect(screen.getByRole('button', { name: 'Run' })).toHaveClass('shrink-0')
@@ -3623,11 +3531,15 @@ describe('ChatInput file mentions', () => {
   // with `-mx-4 -mb-4`, which pulled every control 4px left and stretched the
   // divider across the panel the moment the first message landed.
   it('keeps the composer toolbar in place when a draft turns into a live session', async () => {
+    // 卡片几何只差一个单行布局类：对话页的空输入框按 Claude 桌面端收成一行（composer-inline），
+    // 新会话页保持两层。其余样式一致，第一条消息发出时卡片本身不跳。
+    const geometry = (className: string) => className.replace('composer-inline', '').replace(/\s+/g, ' ').trim()
     const { unmount } = render(<ChatInput variant="hero" />)
 
     const draftToolbar = screen.getByTestId('chat-input-toolbar')
     const draftPanel = screen.getByTestId('chat-input-panel')
-    const draftGeometry = { toolbar: draftToolbar.className, panel: draftPanel.className }
+    const draftGeometry = { toolbar: draftToolbar.className, panel: geometry(draftPanel.className) }
+    expect(draftPanel).toHaveAttribute('data-composer-layout', 'stacked')
     expect(draftToolbar.className).not.toMatch(/-m[xy]-\d/)
     unmount()
 
@@ -3635,7 +3547,8 @@ describe('ChatInput file mentions', () => {
 
     // Same row, same card: nothing shifts when the first message lands.
     expect(screen.getByTestId('chat-input-toolbar').className).toBe(draftGeometry.toolbar)
-    expect(screen.getByTestId('chat-input-panel').className).toBe(draftGeometry.panel)
+    expect(geometry(screen.getByTestId('chat-input-panel').className)).toBe(draftGeometry.panel)
+    expect(screen.getByTestId('chat-input-panel')).toHaveAttribute('data-composer-layout', 'inline')
     live.unmount()
 
     // The narrow composer is the same card too; only the shell's outer
@@ -4113,177 +4026,25 @@ describe('ChatInput file mentions', () => {
     }
   })
 
-  describe('voice input', () => {
-    let finishTranscription: (text: string) => void
-    const recording = () => ({
-      getLevel: vi.fn(() => 0),
-      stop: vi.fn(async () => ({ wav: new Blob(['wav']), seconds: 2 })),
-      cancel: vi.fn(),
-    })
-
-    function armVoice() {
-      mocks.voiceSupported.mockReturnValue(true)
-      useVoiceInputStore.setState({
-        catalog: {
-          supported: true,
-          providers: [{
-            info: { id: 'sensevoice-local', name: 'SenseVoice', location: 'local', languages: ['auto', 'zh'] },
-            preparation: { phase: 'ready' },
-          }],
-          preferences: { enabled: true, providerId: 'sensevoice-local', language: 'zh', downloadSource: 'auto' },
-          limits: { maxAudioSeconds: 60, maxAudioBytes: 1_000_000 },
-        },
-      })
-      mocks.voiceStartRecording.mockImplementation(async () => activeRecording)
-      mocks.voiceTranscribe.mockImplementation(() => new Promise((resolve) => {
-        finishTranscription = (text) => resolve({ text, audioSeconds: 2, inferenceSeconds: 0.1 })
-      }))
-    }
-
-    let activeRecording: ReturnType<typeof recording>
-
-    async function dictate() {
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: /^Dictate( \(.+\))?$/ }))
-      })
-      await act(async () => {
-        fireEvent.click(await screen.findByRole('button', { name: 'Stop recording and transcribe' }))
-      })
-      await screen.findByRole('button', { name: 'Transcribing…' })
-    }
-
+  // 语音输入已移除：桌面端输入框不再有麦克风按钮和录音条。录音时曾被隐藏的左右两组控件
+  // 一直可见，发送键仍是工具栏最后一个控件，模型选择留在卡片下方的状态行。
+  describe('without voice input', () => {
     beforeEach(() => {
-      activeRecording = recording()
-      armVoice()
-      // Voice input exists only in the desktop app.
+      // 麦克风按钮当初只在桌面端出现，所以按桌面端渲染来确认它已不存在。
       window.desktopHost = { ...browserHost, kind: 'electron', isDesktop: true }
-      // jsdom has no canvas; the recording bar's trace draws nothing without one.
-      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
     })
 
-    it('puts the microphone between the model picker and the send button', () => {
+    it('renders no microphone or recording bar and keeps the send button last on the toolbar', () => {
       render(<ChatInput />)
 
-      const trailing = screen.getByTestId('chat-input-toolbar-trailing')
-      const order = Array.from(trailing.children).map((child) => (child as HTMLElement).dataset.testid ?? child.textContent)
-      const model = order.indexOf('model-selector-shell')
-      const voice = order.indexOf('voice-input')
-      expect(model).toBeGreaterThanOrEqual(0)
-      expect(voice).toBe(model + 1)
-      expect(trailing.lastElementChild).toBe(screen.getByRole('button', { name: 'Run' }))
-    })
-
-    it('does not render the microphone until dictation is ready', () => {
-      useVoiceInputStore.setState({
-        catalog: { ...useVoiceInputStore.getState().catalog!, preferences: { enabled: false, providerId: 'sensevoice-local', language: 'zh', downloadSource: 'auto' } },
-      })
-      render(<ChatInput />)
       expect(screen.queryByTestId('voice-input')).toBeNull()
-    })
-
-    it('does not render the microphone in the browser (H5)', () => {
-      Reflect.deleteProperty(window, 'desktopHost')
-      render(<ChatInput />)
-      expect(screen.queryByTestId('voice-input')).toBeNull()
-    })
-
-    it('writes dictated text at the caret without sending anything', async () => {
-      render(<ChatInput />)
-      setComposerText('ab', 1)
-      vi.spyOn(getComposerView(), 'hasFocus').mockReturnValue(true)
-      setComposerSelection(1)
-
-      await dictate()
-      await act(async () => {
-        finishTranscription('你好')
-      })
-
-      expect(getComposerText()).toBe('a你好b')
-      expect(mocks.wsSend).not.toHaveBeenCalled()
-    })
-
-    it('hands the toolbar row to the recording bar and gives it back', async () => {
-      render(<ChatInput />)
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: /^Dictate( \(.+\))?$/ }))
-      })
-
-      expect(screen.getByTestId('voice-recording-bar')).toBeVisible()
-      expect(screen.getByTestId('chat-input-toolbar-leading')).not.toBeVisible()
-      expect(screen.getByTestId('chat-input-toolbar-trailing')).not.toBeVisible()
-      // Hidden, not unmounted: the model picker keeps its own state.
-      expect(screen.getByTestId('model-selector-shell')).toBeInTheDocument()
-
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel recording (Esc)' }))
-
       expect(screen.queryByTestId('voice-recording-bar')).toBeNull()
-      expect(screen.getByTestId('chat-input-toolbar-trailing')).toBeVisible()
-      expect(screen.getByRole('button', { name: /^Dictate( \(.+\))?$/ })).toBeVisible()
-    })
-
-    it('sends the dictated text through the composer\'s own send path', async () => {
-      render(<ChatInput />)
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: /^Dictate( \(.+\))?$/ }))
-      })
-      await act(async () => {
-        fireEvent.click(await screen.findByRole('button', { name: 'Transcribe and send' }))
-      })
-      expect(mocks.wsSend).not.toHaveBeenCalled()
-
-      await act(async () => {
-        finishTranscription('你好')
-      })
-
-      expect(mocks.wsSend).toHaveBeenCalledWith(sessionId, expect.objectContaining({
-        type: 'user_message',
-        content: '你好',
-      }))
-      expect(getComposerText()).toBe('')
-    })
-
-    it('keeps the text aside when the message was sent while it was being recognised', async () => {
-      useSettingsStore.setState({ chatSendBehavior: 'enter' })
-      render(<ChatInput />)
-      setComposerText('question')
-
-      await dictate()
-      // The send button is hidden behind the recording bar; Enter still sends.
-      fireEvent.keyDown(getComposerElement(), { key: 'Enter' })
-      expect(getComposerText()).toBe('')
-      await act(async () => {
-        finishTranscription('late words')
-      })
-
-      // The draft looked identical (empty) before and after, but it is a
-      // different draft; the text waits for the user instead of landing in it.
-      expect(getComposerText()).toBe('')
-      expect(screen.getByTestId('voice-input-pending-text')).toHaveTextContent('late words')
-    })
-
-    it('holds a result that arrives during an IME composition in the composer', async () => {
-      render(<ChatInput />)
-      await dictate()
-
-      fireEvent.compositionStart(getComposerElement())
-      await act(async () => {
-        finishTranscription('你好')
-      })
-
-      expect(getComposerText()).toBe('')
-      expect(screen.getByTestId('voice-input-pending-text')).toHaveTextContent('你好')
-    })
-
-    it('abandons the recording when the composer is hidden', async () => {
-      const { rerender } = render(<ChatInput sessionId={sessionId} />)
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: /^Dictate( \(.+\))?$/ }))
-      })
-      await screen.findByRole('button', { name: 'Stop recording and transcribe' })
-
-      rerender(<ChatInput sessionId={sessionId} visible={false} />)
-
-      expect(activeRecording.cancel).toHaveBeenCalledTimes(1)
+      expect(screen.queryByRole('button', { name: /Dictate|microphone/i })).toBeNull()
+      const trailing = screen.getByTestId('chat-input-toolbar-trailing')
+      expect(trailing).toBeVisible()
+      expect(screen.getByTestId('chat-input-toolbar-leading')).toBeVisible()
+      expect(trailing.lastElementChild).toBe(screen.getByRole('button', { name: 'Run' }))
+      expect(screen.getByTestId('composer-status-line')).toContainElement(screen.getByTestId('model-selector-shell'))
     })
   })
 

@@ -274,7 +274,8 @@ export const AssistantMessage = memo(function AssistantMessage({
           not it was hovered, which on a one-line reply outweighed the text.
           The action buttons and completion metadata share one compact row so a
           finished answer has one visual close instead of two stacked footers.
-          Being rare now, it stays visible instead of waiting for a hover.
+          t3-style (2026-12): it waits for a hover or focus, so a finished answer
+          reads as plain text and the transcript stays quiet.
           Mid-turn text is still copyable by selecting it (SelectableChatMessage).
         */}
         {showTurnCompletion && (
@@ -283,7 +284,6 @@ export const AssistantMessage = memo(function AssistantMessage({
             copyLabel={t('chat.copyReply')}
             branchAction={actionMenu.enabled ? undefined : branchAction}
             align="start"
-            alwaysVisible
             metadata={<TurnCompletionStamp completion={turnCompletion!} />}
           />
         )}

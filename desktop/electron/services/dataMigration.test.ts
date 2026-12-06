@@ -7,8 +7,10 @@ import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DataMigration, MIGRATION_JOURNAL_FILE, type DataMigrationHooks } from './dataMigration'
 import type { AppModeAppLike } from './appMode'
+// 新装的数据目录里应用文件夹叫 star-agent：迁移把 storage-relocations.json 写在那里，下面的发布重试测试就拦截这个暂存条目。
+import { APP_DATA_DIR_NAME } from '../../../src/utils/appDataDir'
 import { resolveRelocatedAttachmentPath } from '../../../src/utils/storageRelocations'
-import { assertMigrationManifest, migrationManifest, validateMigrationManifest } from './dataMigrationFiles'
+import { assertMigrationManifest, migrationManifest, skipMigrationEntry, validateMigrationManifest } from './dataMigrationFiles'
 import { preflightWindowsMigrationPermissions, preserveWindowsMigrationPermissions, restrictWindowsMigrationStaging } from './migrationPermissions'
 
 const roots: string[] = []
@@ -164,7 +166,7 @@ describe('data directory migration', () => {
     const rename = fs.rename
     let attempts = 0
     vi.spyOn(nativeFs, 'rename').mockImplementation(async (source, target) => {
-      if (!String(source).includes('.cc-haha-migration-') || path.basename(String(source)) !== 'cc-haha') return rename(source, target)
+      if (!String(source).includes('.cc-haha-migration-') || path.basename(String(source)) !== APP_DATA_DIR_NAME) return rename(source, target)
       attempts += 1
       expect(f.hooks.restart).not.toHaveBeenCalled()
       await expect(fs.stat(path.join(f.userData, 'app-mode.json'))).rejects.toMatchObject({ code: 'ENOENT' })
@@ -187,7 +189,7 @@ describe('data directory migration', () => {
     const rename = fs.rename
     let attempts = 0
     vi.spyOn(nativeFs, 'rename').mockImplementation(async (source, target) => {
-      if (!String(source).includes('.cc-haha-migration-') || path.basename(String(source)) !== 'cc-haha') return rename(source, target)
+      if (!String(source).includes('.cc-haha-migration-') || path.basename(String(source)) !== APP_DATA_DIR_NAME) return rename(source, target)
       attempts += 1
       throw Object.assign(new Error('Permanent publication permission error'), { code: 'EPERM' })
     })
@@ -206,7 +208,7 @@ describe('data directory migration', () => {
     const rename = fs.rename
     let attempts = 0
     vi.spyOn(nativeFs, 'rename').mockImplementation(async (source, target) => {
-      if (!String(source).includes('.cc-haha-migration-') || path.basename(String(source)) !== 'cc-haha') return rename(source, target)
+      if (!String(source).includes('.cc-haha-migration-') || path.basename(String(source)) !== APP_DATA_DIR_NAME) return rename(source, target)
       attempts += 1
       await fs.mkdir(target)
       await fs.writeFile(path.join(String(target), 'keep'), 'independent data')
@@ -218,7 +220,7 @@ describe('data directory migration', () => {
     await f.migration.wait()
     expect(attempts).toBe(1)
     expect(f.migration.status).toMatchObject({ stage: 'failed', error: 'Target directory changed during migration' })
-    expect(await fs.readFile(path.join(f.target, 'cc-haha/keep'), 'utf8')).toBe('independent data')
+    expect(await fs.readFile(path.join(f.target, APP_DATA_DIR_NAME, 'keep'), 'utf8')).toBe('independent data')
     expect(f.hooks.restart).not.toHaveBeenCalled()
     expect(f.hooks.resume).toHaveBeenCalledOnce()
   })
@@ -229,7 +231,7 @@ describe('data directory migration', () => {
     let attempts = 0
     let replacement = ''
     vi.spyOn(nativeFs, 'rename').mockImplementation(async (source, target) => {
-      if (!String(source).includes('.cc-haha-migration-') || path.basename(String(source)) !== 'cc-haha') return rename(source, target)
+      if (!String(source).includes('.cc-haha-migration-') || path.basename(String(source)) !== APP_DATA_DIR_NAME) return rename(source, target)
       attempts += 1
       replacement = directory === 'source' ? f.source : directory === 'target' ? f.target : path.dirname(String(source))
       await rename(replacement, `${replacement}-original`)
@@ -275,6 +277,14 @@ describe('data directory migration', () => {
     expect(JSON.parse(await fs.readFile(path.join(f.userData, 'app-mode.json'), 'utf8'))).toMatchObject({ mode: 'portable', portable_dir: f.target })
     await fs.rename(f.source, `${f.source}-retained`)
     expect(await fs.readFile(resolveRelocatedAttachmentPath(path.join(f.source, 'uploads/session/file.txt'), f.target), 'utf8')).toBe('attachment bytes')
+  })
+
+  // 应用文件夹改名后（star-agent，老安装还叫 cc-haha），两种名字下的可重建索引都不随迁移复制，未知数据库照常复制。
+  it.each([APP_DATA_DIR_NAME, 'cc-haha'])('skips the regenerable local index under %s/db', name => {
+    expect(skipMigrationEntry(path.join(name, 'db', 'index-v1.sqlite'))).toBe(true)
+    expect(skipMigrationEntry(path.join(name, 'db', 'search-index-v1.sqlite-wal'))).toBe(true)
+    expect(skipMigrationEntry(path.join(name, 'db', 'unknown.sqlite'))).toBe(false)
+    expect(skipMigrationEntry(path.join('projects', name, 'db', 'index-v1.sqlite'))).toBe(false)
   })
 
   it('rejects nonempty, overlapping, install-contained and externally controlled targets', async () => {

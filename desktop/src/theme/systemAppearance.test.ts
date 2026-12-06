@@ -158,8 +158,15 @@ describe('subscribeSystemAppearance', () => {
 })
 
 describe('stored appearance preferences', () => {
-  it('follows the system on a fresh install', () => {
-    expect(readStoredFollowSystemTheme(window.localStorage)).toBe(true)
+  // 2026-12 起新安装直接用默认「深色」，不再默认跟随系统。
+  it('does not follow the system on a fresh install', () => {
+    expect(readStoredFollowSystemTheme(window.localStorage)).toBe(false)
+    expect(readStoredTheme(window.localStorage)).toBe('dark')
+  })
+
+  it('keeps a stored 纯黑 pick', () => {
+    window.localStorage.setItem('cc-haha-theme', 'black')
+    expect(readStoredTheme(window.localStorage)).toBe('black')
   })
 
   it('leaves an existing install on its fixed theme until it opts in', () => {
@@ -202,7 +209,7 @@ describe('stored appearance preferences', () => {
     window.localStorage.setItem('cc-haha-light-theme', 'ink-blue')
     window.localStorage.setItem('cc-haha-dark-theme', 'celadon')
 
-    expect(readStoredTheme(window.localStorage)).toBe('white')
+    expect(readStoredTheme(window.localStorage)).toBe('dark')
     expect(readStoredLightTheme(window.localStorage)).toBe('white')
     expect(readStoredDarkTheme(window.localStorage)).toBe('dark')
   })
@@ -213,9 +220,9 @@ describe('stored appearance preferences', () => {
       setItem: () => {},
     }
 
-    expect(readStoredTheme(storage)).toBe('white')
+    expect(readStoredTheme(storage)).toBe('dark')
     expect(readStoredLightTheme(storage)).toBe('white')
     expect(readStoredDarkTheme(storage)).toBe('dark')
-    expect(readStoredFollowSystemTheme(storage)).toBe(true)
+    expect(readStoredFollowSystemTheme(storage)).toBe(false)
   })
 })

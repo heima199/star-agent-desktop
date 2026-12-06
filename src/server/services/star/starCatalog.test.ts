@@ -5,6 +5,34 @@ import * as path from 'node:path'
 
 import { STAR_CATALOG_VERSION, flattenStarCatalog, readStarCatalog } from './starCatalog.js'
 
+describe('chat model usage multiplier', () => {
+  const brands = [{
+    id: 'kimi', name: 'Kimi', subModels: [
+      { actualModelId: 'kimi-k3', name: 'Kimi-K3', capability: 'chat', consumeUnits: 3, isNew: true },
+      { actualModelId: 'kimi-k2', name: 'Kimi-K2', capability: 'chat', consumeUnits: 1 },
+      // 后端只存整数 1–10；脏值按后端同样的规则规整。
+      { actualModelId: 'kimi-odd', name: 'Kimi odd', capability: 'chat', consumeUnits: 0.4 },
+      { actualModelId: 'kimi-big', name: 'Kimi big', capability: 'chat', consumeUnits: 25 },
+      { actualModelId: 'kimi-old', name: 'Kimi old', capability: 'chat' },
+    ],
+  }]
+
+  test('carries 每次消耗次数 and the NEW mark from /chat/models', () => {
+    const catalog = flattenStarCatalog(brands, {})
+    const byId = new Map(catalog.chat.map(model => [model.id, model]))
+    expect(byId.get('kimi-k3')).toMatchObject({ consumeUnits: 3, isNew: true })
+    expect(byId.get('kimi-k2')).toMatchObject({ consumeUnits: 1 })
+    expect(byId.get('kimi-k2')?.isNew).toBeUndefined()
+    expect(byId.get('kimi-odd')?.consumeUnits).toBe(1)
+    expect(byId.get('kimi-big')?.consumeUnits).toBe(10)
+    expect(byId.get('kimi-old')?.consumeUnits).toBeUndefined()
+  })
+
+  test('bumps the cache version so a catalog cached without multipliers is refreshed', () => {
+    expect(STAR_CATALOG_VERSION).toBe(3)
+  })
+})
+
 describe('a media model with several channels', () => {
   // The console's lists on 2026-11-22: one entry per channel, highest priority first.
   const image = [

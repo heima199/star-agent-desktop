@@ -11,7 +11,6 @@ import { useStarBrandStore } from '@/stores/starBrandStore'
 import { findMarketSkill, runPluginAction } from '@/pages/star/market/marketActions'
 import { MARKET_PLUGINS } from '@/pages/star/market/pluginCatalog'
 import { marketSkillMarkdown } from '@/pages/star/market/skillCatalog'
-import { matchStarPlugins } from '@/pages/star/StarPluginsPanel'
 import { buildConversationMarkdown, buildTranscriptHtml, exportFileName, shareTitle, type ShareRound } from './share/conversationExport'
 import { STAR_HERO_COPY } from './starHeroCopy'
 import { starStudioTabTitle } from './starTabs'
@@ -65,13 +64,8 @@ describe('STAR surfaces follow the console brand name', () => {
     expect(html).toContain('<div class="p-label">A&amp;B</div>')
   })
 
-  it('fills the name into plugin titles, prompts and skills', async () => {
+  it('fills the name into plugin prompts and skills', async () => {
     setBrand('PRIVO')
-    expect(matchStarPlugins('').map(plugin => plugin.title)).toEqual(['PRIVO 绘图', 'PRIVO 视频', 'PRIVO 联网研究', 'PRIVO 文档与多模态', 'PRIVO 能力测试'])
-    expect(matchStarPlugins('privo 绘图').map(plugin => plugin.name)).toEqual(['star-image'])
-    // The placeholder itself is not searchable text.
-    expect(matchStarPlugins('{brand}')).toEqual([])
-
     const imageGen = MARKET_PLUGINS.find(plugin => plugin.key === 'image-gen')!
     await runPluginAction(imageGen.action, imageGen.name)
     expect(seed.seedStarComposer).toHaveBeenCalledWith('用 PRIVO 绘图生成一张科技感产品主视觉海报，16:9')

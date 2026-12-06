@@ -16,6 +16,7 @@ import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { createQualityGateSandbox } from '../quality-gate/sandbox.js'
 import { sanitizePath } from '../../src/utils/sessionStoragePortable.js'
+import { resolveAppDataDir } from '../../src/utils/appDataDir.js'
 
 const REQUEST_TIMEOUT_MS = 120_000
 const SESSION_ID = '0b0e1c5e-5e55-4a11-9b0b-0000000b0e1c'
@@ -186,7 +187,7 @@ async function main() {
       }
     }
 
-    const diagnostics = join(sandbox.configDir, 'cc-haha', 'diagnostics', 'diagnostics.jsonl')
+    const diagnostics = join(resolveAppDataDir(sandbox.configDir), 'diagnostics', 'diagnostics.jsonl')
     if (existsSync(diagnostics)) {
       const stalls = readFileSync(diagnostics, 'utf8').split('\n').filter(line => line.includes('event_loop'))
       if (stalls.length) console.log(`\nevent-loop stall diagnostics: ${stalls.length}`)

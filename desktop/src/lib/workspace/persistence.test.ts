@@ -466,26 +466,13 @@ describe('bridge', () => {
   })
 })
 
-describe('primary-window gate', () => {
-  it('only the main window owns the workspace document', async () => {
-    const { isPrimaryWorkspaceWindow } = await import('../../main')
-
-    expect(isPrimaryWorkspaceWindow('')).toBe(true)
-    // The pet window shares this origin and loads the same entry. The
-    // document is written whole, so a second writer would overwrite the main
-    // window's state with whatever it hydrated when it opened.
-    expect(isPrimaryWorkspaceWindow('?petWindow=1')).toBe(false)
-  })
-
-  it('discards legacy viewed marks without a comparison fingerprint', () => {
-    const state = useWorkspaceStore.getState()
-    const id = state.openTarget('s1', { kind: 'review' })!
-    state.setReviewViewedPaths('s1', id, ['src/a.ts'])
-    const latest = useWorkspaceStore.getState()
-    const restored = hydrateWorkspace(serializeWorkspace(latest.bySession, latest), makeId)
-    expect(restored.bySession.s1?.tabs[0]).toMatchObject({ kind: 'review', viewedPaths: [] })
-  })
-
+it('discards legacy viewed marks without a comparison fingerprint', () => {
+  const state = useWorkspaceStore.getState()
+  const id = state.openTarget('s1', { kind: 'review' })!
+  state.setReviewViewedPaths('s1', id, ['src/a.ts'])
+  const latest = useWorkspaceStore.getState()
+  const restored = hydrateWorkspace(serializeWorkspace(latest.bySession, latest), makeId)
+  expect(restored.bySession.s1?.tabs[0]).toMatchObject({ kind: 'review', viewedPaths: [] })
 })
 
 

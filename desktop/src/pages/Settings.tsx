@@ -9,9 +9,7 @@ import {
   HeartPulse,
   Info,
   MessageSquare,
-  Mic,
   MousePointer2,
-  PawPrint,
   Plug,
   Puzzle,
   QrCode,
@@ -35,12 +33,10 @@ import { TerminalSettings } from './TerminalSettings'
 import { DiagnosticsSettings } from './DiagnosticsSettings'
 import { ActivitySettings } from './ActivitySettings'
 import { MemorySettings } from './MemorySettings'
-import { PetSettings } from '../features/pets/PetSettings'
 import { useUIStore, type SettingsTab } from '../stores/uiStore'
 import { AgentManager } from '../components/settings/AgentManager'
 import { H5AccessSettings } from './settings/H5AccessSettings'
 import { GeneralSettings } from './settings/GeneralSettings'
-import { VoiceInputSettings } from './settings/VoiceInputSettings'
 import { AboutSettings } from './settings/AboutSettings'
 import { ProviderSettings } from './settings/ProviderSettings'
 
@@ -53,7 +49,6 @@ type SettingsNavEntry = { tab: SettingsTab; icon: LucideIcon; label: Translation
 const SETTINGS_NAV: SettingsNavEntry[] = [
   { tab: 'providers', icon: Server, label: 'settings.tab.providers' },
   { tab: 'general', icon: SlidersHorizontal, label: 'settings.tab.general' },
-  { tab: 'voice', icon: Mic, label: 'settings.tab.voice' },
   { tab: 'h5Access', icon: QrCode, label: 'settings.tab.h5Access' },
   { tab: 'adapters', icon: MessageSquare, label: 'settings.tab.adapters' },
   { tab: 'terminal', icon: SquareTerminal, label: 'settings.tab.terminal' },
@@ -62,7 +57,6 @@ const SETTINGS_NAV: SettingsNavEntry[] = [
   { tab: 'skills', icon: Box, label: 'settings.tab.skills' },
   { tab: 'memory', icon: BookOpen, label: 'settings.tab.memory' },
   { tab: 'plugins', icon: Puzzle, label: 'settings.tab.plugins' },
-  { tab: 'pets', icon: PawPrint, label: 'settings.tab.pets' },
   { tab: 'computerUse', icon: MousePointer2, label: 'settings.tab.computerUse' },
   { tab: 'activity', icon: ChartNoAxesColumn, label: 'settings.tab.activity' },
   { tab: 'diagnostics', icon: HeartPulse, label: 'settings.tab.diagnostics' },
@@ -120,7 +114,6 @@ export function DesktopSettings() {
             {activeTab === 'providers' && <ProviderSettings />}
             {activeTab === 'activity' && <ActivitySettings />}
             {activeTab === 'general' && <GeneralSettings />}
-            {activeTab === 'voice' && <VoiceInputSettings />}
             {activeTab === 'h5Access' && <H5AccessSettings />}
             {activeTab === 'adapters' && <AdapterSettings />}
             {activeTab === 'terminal' && <TerminalSettings showPreferences />}
@@ -129,7 +122,6 @@ export function DesktopSettings() {
             {activeTab === 'skills' && <SkillSettings />}
             {activeTab === 'memory' && <MemorySettings />}
             {activeTab === 'plugins' && <PluginSettings />}
-            {activeTab === 'pets' && <PetSettings />}
             {activeTab === 'computerUse' && <ComputerUseSettings />}
             {activeTab === 'diagnostics' && <DiagnosticsSettings />}
             {activeTab === 'about' && <AboutSettings />}

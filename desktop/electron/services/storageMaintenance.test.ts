@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { areStorageWritesFrozen, setStorageWritesFrozen } from './storageMaintenance'
 import { writeWindowState } from './windows'
 import { writeAppearanceState } from './nativeAppearance'
-import { writePetWindowPosition } from './petWindow'
 import { appendHostDiagnostic } from './sidecarManager'
 
 let root: string | undefined
@@ -25,7 +24,6 @@ describe('host data migration write barrier', () => {
     const writeAll = () => {
       writeWindowState(fakeApp, { x: 1, y: 2, width: 1200, height: 800, maximized: false }, env)
       writeAppearanceState(fakeApp, { isDark: false, background: '#ffffff', lightBackground: '#ffffff', followSystem: false }, env)
-      writePetWindowPosition({ x: 10, y: 20 }, env, root!)
       appendHostDiagnostic(path.join(configDir, 'cc-haha', 'diagnostics', 'electron-host.log'), 'fixture', { homeDir: root! })
     }
     setStorageWritesFrozen(true)
@@ -36,7 +34,6 @@ describe('host data migration write barrier', () => {
     writeAll()
     expect(fs.existsSync(path.join(configDir, 'window-state.json'))).toBe(true)
     expect(fs.existsSync(path.join(configDir, 'appearance-state.json'))).toBe(true)
-    expect(fs.existsSync(path.join(configDir, 'cc-haha', 'pet-window.json'))).toBe(true)
     expect(fs.existsSync(path.join(configDir, 'cc-haha', 'diagnostics', 'electron-host.log'))).toBe(true)
   })
 })

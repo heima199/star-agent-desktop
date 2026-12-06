@@ -1,3 +1,4 @@
+import { resolveAppDataDir } from '../../../src/utils/appDataDir.js'
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -72,8 +73,8 @@ export async function executeReplayDesktopSmoke(rootDir: string, artifactDir: st
     seedProviders: false,
     envOverrides: { CC_HAHA_DISABLE_TERMINAL_SHELL_ENV: '1', CI: '' },
   })
-  mkdirSync(join(sandbox.configDir, 'cc-haha'), { recursive: true })
-  writeFileSync(join(sandbox.configDir, 'cc-haha', 'providers.json'), `${JSON.stringify({
+  mkdirSync(resolveAppDataDir(sandbox.configDir), { recursive: true })
+  writeFileSync(join(resolveAppDataDir(sandbox.configDir), 'providers.json'), `${JSON.stringify({
     activeId: REPLAY_PROVIDER_ID,
     providers: [{ ...cassette.providerConfig, id: REPLAY_PROVIDER_ID, name: 'Replay (isolated)', apiKey: 'replay-fake-key', baseUrl: replay.url }],
   }, null, 2)}\n`)

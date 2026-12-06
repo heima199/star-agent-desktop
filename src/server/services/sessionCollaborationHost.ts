@@ -1,3 +1,4 @@
+import { resolveAppDataDir } from '../../utils/appDataDir.js'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { listLeadTeamMemberIdentities } from '../../utils/swarm/teamHelpers.js'
@@ -47,7 +48,7 @@ export function configureSessionCollaborationHost(serverHost: string, serverPort
 }
 
 export async function getSessionCollaborationService(): Promise<SessionCollaborationService> {
-  const path = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'cc-haha', 'session-collaboration', 'state.json')
+  const path = join(resolveAppDataDir(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')), 'session-collaboration', 'state.json')
   if (!current || current.path !== path) {
     const service = new SessionCollaborationService({
       statePath: path,

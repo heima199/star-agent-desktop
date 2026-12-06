@@ -8,6 +8,7 @@
  * they also hide until the user signs in to STAR.
  */
 
+import { resolveAppDataDir } from '../../utils/appDataDir.js'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
@@ -279,7 +280,7 @@ function mcpServer(base: string, group: StarPluginSpec['group']): Record<string,
 function starSignedIn(): boolean {
   try {
     const configDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')
-    const raw = JSON.parse(fs.readFileSync(path.join(configDir, 'cc-haha', 'star', 'session.json'), 'utf-8')) as { token?: unknown }
+    const raw = JSON.parse(fs.readFileSync(path.join(resolveAppDataDir(configDir), 'star', 'session.json'), 'utf-8')) as { token?: unknown }
     return typeof raw.token === 'string' && raw.token.length > 0
   } catch {
     return false

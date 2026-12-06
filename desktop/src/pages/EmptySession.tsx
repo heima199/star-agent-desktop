@@ -55,6 +55,7 @@ import {
 import { CLAUDE_OFFICIAL_PROVIDER_ID, OPENAI_OFFICIAL_PROVIDER_ID } from '../constants/openaiOfficialProvider'
 import { isDesktopRuntime } from '../lib/desktopRuntime'
 import { getSessionBrowsablePath } from '../lib/sessionWorkspace'
+import { detectPlatform, matchWorkspaceShortcut, type WorkspaceShortcutAction } from '../lib/workspace/shortcuts'
 import {
   normalizeRuntimeSelection,
   resolveActiveProviderRuntimeSelection,
@@ -108,9 +109,6 @@ import type { AttachmentRef, UIAttachment } from '../types/chat'
 import type { SavedProvider } from '../types/provider'
 import type { PermissionMode } from '../types/settings'
 import type { SlashCommandOption } from '../components/chat/composerUtils'
-import { useComposerDictation } from '@/features/voiceInput/useComposerDictation'
-import { VoiceInputButton } from '@/features/voiceInput/VoiceInputButton'
-import { VoiceRecordingBar } from '@/features/voiceInput/VoiceRecordingBar'
 
 type Attachment = ComposerAttachment
 
@@ -346,17 +344,34 @@ export function EmptySession({ initialWorkDir = '', visible = true, draftRevisio
       addToast({ type: 'info', message: t('agentProfile.planReset') })
     }
   }
-  const dictation = useComposerDictation({
-    composerRef,
-    draft: input,
-    blocked: isSubmitting || !visible,
-    contextKey: visible ? 'empty-session' : null,
-    // Called from an effect, after this render has declared `handleSubmit`.
-    onSubmit: () => { void handleSubmit() },
-  })
-  // While dictating, the toolbar's controls stay mounted but hidden, and the
-  // recording bar takes their row.
-  const dictationLive = dictation.phase !== 'idle'
+
+  // The draft home has no session for `useWorkspaceShortcuts` (it lives in
+  // ActiveSession), so Ctrl+Shift+B / Ctrl+J / Ctrl+Shift+F used to do nothing
+  // here while the title-bar buttons for them worked. Route them through the
+  // same draft request the buttons use: it gives the draft its session first.
+  useEffect(() => {
+    if (!visible || draftRevision === undefined) return
+    const platform = detectPlatform()
+    const draftActionFor = (action: WorkspaceShortcutAction | null) => {
+      if (action === 'toggle-workspace') return 'toggle-side' as const
+      if (action === 'toggle-bottom-panel' || action === 'toggle-terminal') return 'toggle-bottom' as const
+      if (action === 'toggle-fullscreen') return 'toggle-fullscreen' as const
+      return null
+    }
+    const request = (action: WorkspaceShortcutAction | null): boolean => {
+      const draftAction = draftActionFor(action)
+      if (!draftAction || useTabStore.getState().activeTabId) return false
+      const ui = useUIStore.getState()
+      ui.requestDraftWorkspace(draftAction, null, ui.activeView)
+      return true
+    }
+    const handler = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return
+      if (request(matchWorkspaceShortcut(event, { platform, context: 'chat' }))) event.preventDefault()
+    }
+    document.addEventListener('keydown', handler)
+    return () => document.removeEventListener('keydown', handler)
+  }, [draftRevision, visible])
 
   useEffect(() => {
     if (visible) composerRef.current?.focus()
@@ -702,7 +717,9 @@ export function EmptySession({ initialWorkDir = '', visible = true, draftRevisio
 
   const handleSubmit = async () => {
     const text = input.trim()
-    if (!canSubmit || !visible) return
+    // The ref closes the gap before React re-renders with `isSubmitting`: a
+    // second click or Enter in the same frame must not send the prompt twice.
+    if (!canSubmit || !visible || runSubmittingRef.current) return
     if (isLean && isUnsupportedLeanSlashInput(text, [...allSlashCommands, ...slashCommands, ...getLocalizedFallbackCommands(t)], listedLeanNames)) {
       addToast({ type: 'info', message: t('agentProfile.draftCommandUnavailable') })
       return
@@ -1301,7 +1318,7 @@ export function EmptySession({ initialWorkDir = '', visible = true, draftRevisio
     // which puts it just above the middle of the page. On a phone it stays
     // docked to the bottom edge, above the keyboard, and the project sits at
     // the top, where the keyboard cannot cover it and it is read before Send.
-    <div data-composer-drop-zone="" className="relative flex flex-1 flex-col overflow-hidden bg-[var(--color-surface)]">
+    <div data-composer-drop-zone="" data-testid="empty-session-page" className="empty-session-page relative flex flex-1 flex-col overflow-hidden bg-[var(--color-surface)]">
       {isMobileComposer && (
         <div data-testid="empty-session-mobile-launch" className="flex shrink-0 justify-center px-4 pt-1">
             <RepositoryLaunchControls
@@ -1321,10 +1338,10 @@ export function EmptySession({ initialWorkDir = '', visible = true, draftRevisio
       <div className={`flex flex-col items-center text-center ${
         isMobileComposer
           ? 'min-h-0 flex-1 justify-center overflow-hidden px-6 pb-[230px] pt-6'
-          : 'min-h-0 flex-1 justify-end overflow-hidden px-8 pb-7 pt-8'
+          : 'flex-1 justify-end px-8 pb-7 pt-8'
       }`}>
         <div className={`flex flex-col items-center gap-2.5 ${isMobileComposer ? 'max-w-[300px]' : 'max-w-[600px]'}`}>
-          <BrandSeal size={isMobileComposer ? 'xl' : '2xl'} animated />
+          <span data-testid="empty-hero-seal" className="empty-hero-seal flex"><BrandSeal size={isMobileComposer ? 'xl' : '2xl'} animated /></span>
           <h1
             className={`mt-2 font-semibold leading-[1.3] tracking-tight text-[var(--color-text-primary)] ${
               isMobileComposer ? 'text-[22px]' : 'text-[26px]'
@@ -1336,7 +1353,7 @@ export function EmptySession({ initialWorkDir = '', visible = true, draftRevisio
                 ? t('empty.heroTitle', { project: heroProject })
                 : t('empty.heroTitleNoProject')}
           </h1>
-          <p className="text-[14px] leading-6 text-[var(--color-text-tertiary)]">
+          <p className="empty-hero-subtitle text-[14px] leading-6 text-[var(--color-text-tertiary)]">
             {starMode !== 'code' ? STAR_HERO_COPY[starMode].subtitle : t('empty.heroSubtitle', { model: assistantName })}
           </p>
         </div>
@@ -1352,7 +1369,7 @@ export function EmptySession({ initialWorkDir = '', visible = true, draftRevisio
       >
         <div className={`flex w-full flex-col ${isMobileComposer ? 'max-w-none' : 'max-w-3xl'}`}>
           {starMode !== 'work' && !isMobileComposer ? (
-            <StarPromptStrip mode={starMode === 'code' ? 'code' : 'design'} slot={STAR_CREATE_DRAFT_SLOT} onUse={fillFromPromptLibrary} className="mb-3" />
+            <StarPromptStrip mode={starMode === 'code' ? 'code' : 'design'} slot={STAR_CREATE_DRAFT_SLOT} onUse={fillFromPromptLibrary} className="empty-page-strip mb-3" />
           ) : null}
           <div
             ref={panelRef}
@@ -1460,8 +1477,6 @@ export function EmptySession({ initialWorkDir = '', visible = true, draftRevisio
                   onChange={handleComposerChange}
                   onKeyDown={handleComposerKeyDown}
                   onPaste={handleComposerPaste}
-                  onCompositionStart={dictation.compositionHandlers.onCompositionStart}
-                  onCompositionEnd={dictation.compositionHandlers.onCompositionEnd}
                   placeholder={capabilityMenu.agentTeamArmed ? t('chat.capabilities.teamPlaceholder') : starCreatePlaceholder ?? t('empty.placeholder')}
                   // `min-w-0`: see ChatInput — an unbreakable long run (URL,
                   // hash) otherwise grows this flex item past the panel.
@@ -1499,8 +1514,7 @@ export function EmptySession({ initialWorkDir = '', visible = true, draftRevisio
                   isMobileComposer ? 'flex-wrap gap-1' : 'gap-2'
                 }`}
               >
-                {dictationLive && <VoiceRecordingBar dictation={dictation} mobile={isMobileComposer} />}
-                <div data-testid="empty-session-toolbar-leading" hidden={dictationLive} className="flex min-w-0 shrink items-center gap-1">
+                <div data-testid="empty-session-toolbar-leading" className="flex min-w-0 shrink items-center gap-1">
                   <div ref={plusMenuRef} className="relative shrink-0">
                     {/* Hand-rolled like ChatInput's: a quiet 28px square on
                         desktop, the 44px touch minimum on a phone. */}
@@ -1566,7 +1580,6 @@ export function EmptySession({ initialWorkDir = '', visible = true, draftRevisio
                     on this row: it appears with the session's first reading. */}
                 <div
                   data-testid="empty-session-toolbar-trailing"
-                  hidden={dictationLive}
                   className={isMobileComposer ? 'flex min-w-0 flex-1 items-center justify-end gap-1' : 'flex shrink-0 items-center gap-1'}
                 >
                   {leanModeEnabled && isMobileComposer && <AgentProfileControl
@@ -1577,7 +1590,6 @@ export function EmptySession({ initialWorkDir = '', visible = true, draftRevisio
                   />}
                   {!isMobileComposer ? permissionSelector : null}
                   <ModelSelector ref={modelSelectorRef} runtimeKey={DRAFT_RUNTIME_SELECTION_KEY} disabled={isSubmitting} compact={isMobileComposer} />
-                  <VoiceInputButton dictation={dictation} blocked={isSubmitting} mobile={isMobileComposer} />
                   {/* Kept identical to ChatInput's send button — same
                       component, shape, size and icon. See the note there for
                       why the label went away. */}
@@ -1587,8 +1599,12 @@ export function EmptySession({ initialWorkDir = '', visible = true, draftRevisio
                     shape="circle"
                     onClick={handleSubmit}
                     disabled={!canSubmit}
-                    aria-label={t('common.run')}
-                    title={t('common.run')}
+                    // Creating the session takes a server round trip (and a
+                    // credential check) before anything can navigate. Without
+                    // this the arrow just greyed out and the prompt sat there.
+                    loading={isSubmitting}
+                    aria-label={isSubmitting ? t('empty.creatingSession') : t('common.run')}
+                    title={isSubmitting ? t('empty.creatingSession') : t('common.run')}
                     className={`shrink-0 ${isMobileComposer ? 'h-11 w-11' : ''}`}
                     icon={<ArrowUp data-icon="send" size={isMobileComposer ? 18 : 16} strokeWidth={2} aria-hidden="true" />}
                   />

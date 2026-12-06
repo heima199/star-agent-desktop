@@ -254,11 +254,11 @@ describe('worktree metadata across the live session lifecycle', () => {
 
     await waitFor(() => {
       expect(server.getGitInfo.mock.calls.length).toBeGreaterThan(callsBeforeMaterialize)
-      expect(screen.getByTestId('worktree-details-trigger')).toBeInTheDocument()
+      // The composer no longer carries the project chip (2026-12); the header indicator does.
+      expect(screen.getByTestId('session-worktree-indicator')).toBeInTheDocument()
     })
 
     await expectTooltipPath(screen.getByTestId('session-worktree-indicator'), ACTUAL_WORKTREE_CWD)
-    await expectTooltipPath(screen.getByTestId('worktree-details-trigger'), ACTUAL_WORKTREE_CWD)
 
     let regularSessionId = ''
     await act(async () => {

@@ -9,8 +9,11 @@ export type ProgressProps = Omit<HTMLAttributes<HTMLDivElement>, 'role' | 'child
   /** For work with no known total. Uses the sliding-segment animation. */
   indeterminate?: boolean
   size?: 'xs' | 'sm' | 'md'
-  /** `auto` turns green at 100%. */
-  tone?: Tone | 'auto'
+  /**
+   * `auto` turns green at 100%. `spectrum` 是苹果风格的彩色用量条：渐变铺满整条轨道，
+   * 只露出已用的那一段，打开时从左侧长出并由灰变彩（样式在 globals.css 的 .progress-spectrum-fill）。
+   */
+  tone?: Tone | 'auto' | 'spectrum'
   /**
    * Required. Announced with the percentage, e.g. "Uploading attachments".
    * Only one of the existing progress bars had `role="progressbar"` at all.
@@ -51,7 +54,8 @@ export function Progress({
   ...props
 }: ProgressProps) {
   const clamped = Math.max(0, Math.min(100, value))
-  const resolvedTone: Tone = tone === 'auto' ? (clamped >= 100 ? 'success' : 'brand') : tone
+  const spectrum = tone === 'spectrum'
+  const resolvedTone: Tone = tone === 'auto' ? (clamped >= 100 ? 'success' : 'brand') : tone === 'spectrum' ? 'brand' : tone
 
   return (
     <div
@@ -68,7 +72,14 @@ export function Progress({
         className,
       )}
     >
-      {!indeterminate && (
+      {!indeterminate && spectrum && (
+        <div
+          data-progress-fill="spectrum"
+          className="progress-spectrum-fill"
+          style={{ clipPath: `inset(0 ${100 - clamped}% 0 0 round 9999px)` }}
+        />
+      )}
+      {!indeterminate && !spectrum && (
         <div
           className={cx('h-full rounded-full transition-[width] duration-300', FILL_TONE[resolvedTone])}
           style={{ width: `${clamped}%` }}

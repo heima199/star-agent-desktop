@@ -1,7 +1,7 @@
 /**
  * The product name the STAR console sets: `branding.appName` of the public
  * `GET /api/desktop/config` (the console's 网站名称, per host). The local
- * server caches it in `<config>/cc-haha/star/brand.json` `{ "name", "updatedAt" }`
+ * server caches it in `<config>/star-agent/star/brand.json` `{ "name", "updatedAt" }`
  * (see server/services/star/starBrand.ts); the agent reads that file to name
  * itself and its permission prompts, the desktop shell to name its UI.
  *
@@ -12,6 +12,7 @@
  * without repeating words the name already ends with.
  */
 
+import { resolveAppDataDir } from './appDataDir.js'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { getClaudeConfigHomeDir } from './envUtils.js'
@@ -72,9 +73,9 @@ export function formatStarBrand(text: string, brand: string): string {
 
 export type StarBrandRecord = { name: string; updatedAt: number }
 
-/** `<CLAUDE_CONFIG_DIR or ~/.claude>/cc-haha/star/brand.json`, next to the STAR session. */
+/** `<CLAUDE_CONFIG_DIR or ~/.claude>/star-agent/star/brand.json`, next to the STAR session. */
 export function starBrandFile(configDir: string = getClaudeConfigHomeDir()): string {
-  return join(configDir, 'cc-haha', 'star', 'brand.json')
+  return join(resolveAppDataDir(configDir), 'star', 'brand.json')
 }
 
 /** A brand.json body; anything without a string `name` is no record. */

@@ -26,37 +26,13 @@ type DesktopBootstrapModules = [
   { initializeTheme: () => void },
 ]
 
-export function isPetWindowLocation(search = window.location.search): boolean {
-  return new URLSearchParams(search).get('petWindow') === '1'
-}
-
-/**
- * Whether this renderer is the one that owns workspace state.
- *
- * Every window — main and pet — loads this same entry. They share one
- * `localStorage` origin, and the workspace document is written whole rather
- * than merged per session, so a second writer would overwrite the main
- * window's state with whatever it hydrated at open time.
- */
-export function isPrimaryWorkspaceWindow(search = window.location.search): boolean {
-  const params = new URLSearchParams(search)
-  return params.get('petWindow') !== '1'
-}
-
 function loadDesktopBootstrapModules() {
-  const appModule = isPetWindowLocation()
-    ? import('./features/pets/PetApp').then(({ PetApp }) => ({ App: PetApp }))
-    : import('./App')
   return Promise.all([
-    appModule,
+    import('./App'),
     import('./components/ErrorBoundary'),
     import('./lib/diagnosticsCapture'),
     import('./stores/uiStore'),
   ])
-}
-
-if (isPetWindowLocation()) {
-  document.documentElement.dataset.windowKind = 'pet'
 }
 
 /**
@@ -125,7 +101,7 @@ runDesktopPersistenceMigrations()
 initializeChatAppearance()
 // Strictly after the migrations: the hydrator trusts the shape the migration
 // step just normalized rather than re-validating a possibly future schema.
-if (isPrimaryWorkspaceWindow()) initWorkspacePersistence()
+initWorkspacePersistence()
 initializeTouchH5()
 void initializeAppZoom()
 

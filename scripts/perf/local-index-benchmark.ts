@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, relative, sep } from 'node:path'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
 import { createLocalIndexCorpus } from './local-index-corpus.js'
+import { APP_DATA_DIR_NAME } from '../../src/utils/appDataDir.js'
 import type { LocalIndexCoordinator } from '../../src/server/services/localIndex/coordinator.js'
 import type {
   LocalIndexBinding,
@@ -1228,7 +1229,7 @@ export async function runDeterministicAcceptance(
   const rootDir = await mkdtemp(join(tmpdir(), 'cc-haha-local-index-acceptance-'))
   const homeDir = join(rootDir, 'home')
   const configDir = join(homeDir, '.claude')
-  const databasePath = join(configDir, 'cc-haha', 'db', 'index-v1.sqlite')
+  const databasePath = join(configDir, APP_DATA_DIR_NAME, 'db', 'index-v1.sqlite')
   const originalHome = process.env.HOME
   const originalConfigDir = process.env.CLAUDE_CONFIG_DIR
   const originalLocalIndexMode = process.env.CC_HAHA_LOCAL_INDEX
@@ -1636,7 +1637,7 @@ export async function runBenchmark(
   const rootDir = await mkdtemp(join(tmpdir(), 'cc-haha-local-index-benchmark-'))
   const homeDir = join(rootDir, 'home')
   const configDir = join(homeDir, '.claude')
-  const databasePath = join(configDir, 'cc-haha', 'db', 'index-v1.sqlite')
+  const databasePath = join(configDir, APP_DATA_DIR_NAME, 'db', 'index-v1.sqlite')
   const originalHome = process.env.HOME
   const originalConfigDir = process.env.CLAUDE_CONFIG_DIR
   const originalLocalIndexMode = process.env.CC_HAHA_LOCAL_INDEX

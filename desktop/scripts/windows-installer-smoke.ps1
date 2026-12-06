@@ -283,7 +283,8 @@ function Invoke-InstalledApplicationSmoke {
   $configDir = Join-Path $IsolatedUserProfile '.claude'
   $serverStateFile = Join-Path $configDir 'desktop-server-state.json'
   $windowLog = Join-Path $testRoot 'electron-window-smoke.jsonl'
-  $hostDiagnostics = Join-Path $configDir 'cc-haha\diagnostics\electron-host.log'
+  # A fresh profile gets the app folder under its current name, star-agent.
+  $hostDiagnostics = Join-Path $configDir 'star-agent\diagnostics\electron-host.log'
   $smokeEnvironmentNames = @(
     'CLAUDE_CONFIG_DIR',
     'CC_HAHA_ELECTRON_WINDOW_SMOKE_LOG',

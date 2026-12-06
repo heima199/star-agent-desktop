@@ -91,6 +91,8 @@ describe('PermissionModeSelector', () => {
       permissionMode: 'default',
       autoModeOptInAccepted: false,
       acceptAutoModeOptIn: initialAcceptAutoModeOptIn,
+      // No real settings API in tests: saving the default just records it.
+      setPermissionMode: async (mode) => { useSettingsStore.setState({ permissionMode: mode }) },
     })
     useChatStore.setState({
       sessions: {},
@@ -121,7 +123,7 @@ describe('PermissionModeSelector', () => {
     expect(screen.getByRole('button', { name: 'Auto accept edits' })).toBeInTheDocument()
   })
 
-  it('updates the active session without writing the global default mode', () => {
+  it('fixes the pick: updates the active session, shows it at once and saves it as the default', () => {
     const setGlobalPermissionMode = vi.fn()
     const setSessionPermissionMode = vi.fn()
     useSettingsStore.setState({
@@ -158,8 +160,25 @@ describe('PermissionModeSelector', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ask permissions' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /Auto accept edits/ }))
 
-    expect(setGlobalPermissionMode).not.toHaveBeenCalled()
+    expect(setGlobalPermissionMode).toHaveBeenCalledWith('acceptEdits')
     expect(setSessionPermissionMode).toHaveBeenCalledWith('current-tab', 'acceptEdits')
+    // Shown before the server echoes it back, so the pick never seems to bounce.
+    expect(useSessionStore.getState().sessions[0]?.permissionMode).toBe('acceptEdits')
+    expect(screen.getByRole('button', { name: 'Auto accept edits' })).toBeInTheDocument()
+  })
+
+  it('keeps a pick made with no session open (the new-session page) as the default for the next session', () => {
+    const setSessionPermissionMode = vi.fn()
+    useChatStore.setState({ setSessionPermissionMode } as Partial<ReturnType<typeof useChatStore.getState>>)
+
+    render(<PermissionModeSelector />)
+    fireEvent.click(screen.getByRole('button', { name: 'Ask permissions' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /Auto accept edits/ }))
+
+    // Used to do nothing at all here: there was no live session to send it to.
+    expect(useSettingsStore.getState().permissionMode).toBe('acceptEdits')
+    expect(setSessionPermissionMode).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Auto accept edits' })).toBeInTheDocument()
   })
 
   it('labels the compact mobile trigger and opens a phone-sized menu sheet', () => {
@@ -198,7 +217,7 @@ describe('PermissionModeSelector', () => {
     expect(screen.getByRole('button', { name: 'Bypass permissions' })).toHaveClass('h-11', 'w-11')
   })
 
-  it('opens from its handle with no trigger on screen, and not mid-turn', () => {
+  it('opens from its handle with no trigger on screen, mid-turn too', () => {
     viewportMocks.isMobile = true
     useTabStore.setState({ activeTabId: 'tab', tabs: [] })
     useChatStore.setState({ sessions: { tab: makeChatSession('idle') } })
@@ -211,7 +230,7 @@ describe('PermissionModeSelector', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     act(() => useChatStore.setState({ sessions: { tab: makeChatSession('streaming') } }))
     act(() => handle.current?.open())
-    expect(screen.queryByRole('dialog', { name: 'Execution Permissions' })).not.toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Execution Permissions' })).toBeInTheDocument()
   })
 
   it('uses the active tab workspace when showing the bypass confirmation path', () => {
@@ -257,7 +276,7 @@ describe('PermissionModeSelector', () => {
     expect(screen.queryByText('C:\\Users\\LinTan')).not.toBeInTheDocument()
   })
 
-  it('disables the trigger button when the session turn is active', () => {
+  it('keeps the trigger enabled while the session turn is active and applies a pick', () => {
     const setSessionPermissionMode = vi.fn()
     useChatStore.setState({
       setSessionPermissionMode,
@@ -284,22 +303,25 @@ describe('PermissionModeSelector', () => {
     })
     useTabStore.setState({
       activeTabId: 'current-tab',
-      tabs: [{ sessionId: 'current-tab', title: 'Current', type: 'session', status: 'idle' }],
+      tabs: [{ sessionId: 'current-tab', title: 'Current', type: 'session', status: 'running' }],
     })
 
     render(<PermissionModeSelector />)
 
     const trigger = screen.getByRole('button', { name: 'Ask permissions' })
-    expect(trigger).toBeDisabled()
-    expect(trigger).toHaveAttribute('title', 'Cannot switch permissions while session is active')
+    expect(trigger).toBeEnabled()
+    expect(trigger).not.toHaveAttribute('title', 'Cannot switch permissions while session is active')
+    expect(trigger).not.toHaveClass('cursor-not-allowed')
 
     fireEvent.click(trigger)
-    // Menu should not open when disabled
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
-    expect(setSessionPermissionMode).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('menuitem', { name: /Auto accept edits/ }))
+
+    // The server queues it behind the running turn; the client must not drop it.
+    expect(setSessionPermissionMode).toHaveBeenCalledWith('current-tab', 'acceptEdits')
+    expect(useSettingsStore.getState().permissionMode).toBe('acceptEdits')
   })
 
-  it('closes an open permission menu when the session turn starts', () => {
+  it('keeps an open permission menu open when the session turn starts', () => {
     useChatStore.setState({
       sessions: {
         'current-tab': makeChatSession('idle'),
@@ -324,68 +346,11 @@ describe('PermissionModeSelector', () => {
       })
     })
 
-    expect(trigger).toBeDisabled()
-    expect(screen.queryByRole('menuitem', { name: /Auto accept edits/ })).not.toBeInTheDocument()
+    expect(trigger).toBeEnabled()
+    expect(screen.getByRole('menuitem', { name: /Auto accept edits/ })).toBeInTheDocument()
   })
 
-  it('closes an open bypass confirmation when the session turn starts', () => {
-    useChatStore.setState({
-      sessions: {
-        'current-tab': makeChatSession('idle'),
-      },
-    })
-    useTabStore.setState({
-      activeTabId: 'current-tab',
-      tabs: [{ sessionId: 'current-tab', title: 'Current', type: 'session', status: 'idle' }],
-    })
-
-    render(<PermissionModeSelector />)
-
-    fireEvent.click(screen.getByRole('button', { name: 'Ask permissions' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /Bypass permissions/ }))
-    expect(screen.getByRole('dialog', { name: 'Enable bypass mode' })).toBeInTheDocument()
-
-    act(() => {
-      useChatStore.setState({
-        sessions: {
-          'current-tab': makeChatSession('tool_executing'),
-        },
-      })
-    })
-
-    expect(screen.queryByRole('dialog', { name: 'Enable bypass mode' })).not.toBeInTheDocument()
-  })
-
-  it('rejects a stale menu action when the turn starts before click dispatch', () => {
-    const setSessionPermissionMode = vi.fn()
-    useChatStore.setState({
-      setSessionPermissionMode,
-      sessions: {
-        'current-tab': makeChatSession('idle'),
-      },
-    })
-    useTabStore.setState({
-      activeTabId: 'current-tab',
-      tabs: [{ sessionId: 'current-tab', title: 'Current', type: 'session', status: 'idle' }],
-    })
-
-    render(<PermissionModeSelector />)
-    fireEvent.click(screen.getByRole('button', { name: 'Ask permissions' }))
-    const menuItem = screen.getByRole('menuitem', { name: /Auto accept edits/ })
-
-    act(() => {
-      useChatStore.setState({
-        sessions: {
-          'current-tab': makeChatSession('thinking'),
-        },
-      })
-      menuItem.click()
-    })
-
-    expect(setSessionPermissionMode).not.toHaveBeenCalled()
-  })
-
-  it('rejects a stale bypass confirmation when the turn starts before click dispatch', () => {
+  it('confirms bypass mid-turn and sends it to the running session', () => {
     const setSessionPermissionMode = vi.fn()
     useChatStore.setState({
       setSessionPermissionMode,
@@ -412,7 +377,8 @@ describe('PermissionModeSelector', () => {
       confirmButton.click()
     })
 
-    expect(setSessionPermissionMode).not.toHaveBeenCalled()
+    expect(setSessionPermissionMode).toHaveBeenCalledWith('current-tab', 'bypassPermissions')
+    expect(screen.queryByRole('dialog', { name: 'Enable bypass mode' })).not.toBeInTheDocument()
   })
 
   it('rejects a stale menu action after the active tab changes', () => {
@@ -599,7 +565,7 @@ describe('PermissionModeSelector', () => {
       .not.toBeInTheDocument()
   })
 
-  it('keeps Auto behind the active-turn guard', () => {
+  it('opens mid-turn without offering Auto (it stays reachable only through the session)', () => {
     const setSessionPermissionMode = vi.fn()
     useSettingsStore.setState({ autoModeOptInAccepted: true } as never)
     useChatStore.setState({
@@ -616,8 +582,9 @@ describe('PermissionModeSelector', () => {
     render(<PermissionModeSelector />)
 
     const trigger = screen.getByRole('button', { name: 'Ask permissions' })
-    expect(trigger).toBeDisabled()
+    expect(trigger).toBeEnabled()
     fireEvent.click(trigger)
+    expect(screen.getByRole('menu')).toBeInTheDocument()
     expect(screen.queryByRole('menuitem', { name: /Auto mode/ })).not.toBeInTheDocument()
     expect(setSessionPermissionMode).not.toHaveBeenCalled()
   })

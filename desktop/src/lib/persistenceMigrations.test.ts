@@ -154,6 +154,104 @@ describe('desktop persistence migrations', () => {
     expect(second.migratedKeys).not.toContain('cc-haha-active-settings-tab')
   })
 
+  test('upgrades a frozen schema-6 install that last showed the retired desktop pet Settings tab', () => {
+    // 旧版本（schema 6）用户最后停在「桌面宠物」设置页时留下的本地数据。
+    // 桌宠已移除且没有接替页面：只清掉这条标签记录，其他偏好原样保留。
+    localStorage.setItem(DESKTOP_PERSISTENCE_VERSION_KEY, '6')
+    const openTabs = JSON.stringify({
+      openTabs: [
+        { sessionId: 'session-a', title: 'Chat A', type: 'session' },
+        { sessionId: '__settings__', title: 'Settings', type: 'settings' },
+      ],
+      activeTabId: '__settings__',
+    })
+    localStorage.setItem('cc-haha-open-tabs', openTabs)
+    localStorage.setItem('cc-haha-active-settings-tab', 'pets')
+    localStorage.setItem('cc-haha-theme', 'ink-blue')
+    localStorage.setItem('cc-haha-locale', 'zh')
+    localStorage.setItem('cc-haha-app-zoom', '1.25')
+    localStorage.setItem('unrelated-user-key', 'keep')
+
+    const report = runDesktopPersistenceMigrations()
+
+    expect(localStorage.getItem('cc-haha-active-settings-tab')).toBeNull()
+    expect(report.migratedKeys).toContain('cc-haha-active-settings-tab')
+    expect(JSON.parse(localStorage.getItem('cc-haha-open-tabs')!)).toEqual(JSON.parse(openTabs))
+    expect(localStorage.getItem('cc-haha-theme')).toBe('ink-blue')
+    expect(localStorage.getItem('cc-haha-locale')).toBe('zh')
+    expect(localStorage.getItem('cc-haha-app-zoom')).toBe('1.25')
+    expect(localStorage.getItem('unrelated-user-key')).toBe('keep')
+    expect(localStorage.getItem(DESKTOP_PERSISTENCE_VERSION_KEY)).toBe(String(CURRENT_DESKTOP_PERSISTENCE_SCHEMA_VERSION))
+
+    // 幂等：再次启动不会再动这个键，也不会误删用户之后选中的其他标签。
+    expect(runDesktopPersistenceMigrations().migratedKeys).not.toContain('cc-haha-active-settings-tab')
+    localStorage.setItem('cc-haha-active-settings-tab', 'terminal')
+    runDesktopPersistenceMigrations()
+    expect(localStorage.getItem('cc-haha-active-settings-tab')).toBe('terminal')
+  })
+
+  test('upgrades a frozen schema-7 install that last showed the retired voice input Settings tab', () => {
+    // 旧版本（schema 7）用户最后停在「语音输入」设置页、选过麦克风并改过听写快捷键时留下的本地数据。
+    // 语音输入已移除且没有接替页面：清掉这条标签记录和两项语音偏好，其他偏好原样保留。
+    localStorage.setItem(DESKTOP_PERSISTENCE_VERSION_KEY, '7')
+    const openTabs = JSON.stringify({
+      openTabs: [
+        { sessionId: 'session-a', title: 'Chat A', type: 'session' },
+        { sessionId: '__settings__', title: 'Settings', type: 'settings' },
+      ],
+      activeTabId: '__settings__',
+    })
+    localStorage.setItem('cc-haha-open-tabs', openTabs)
+    localStorage.setItem('cc-haha-active-settings-tab', 'voice')
+    localStorage.setItem('cc-haha-voice-input-device', 'usb-mic-3f2a')
+    localStorage.setItem('cc-haha-voice-input-shortcut', JSON.stringify({ enabled: false, shortcut: { kind: 'modifier', code: 'ControlRight' } }))
+    localStorage.setItem('cc-haha-theme', 'ink-blue')
+    localStorage.setItem('cc-haha-locale', 'zh')
+    localStorage.setItem('cc-haha-app-zoom', '1.25')
+    localStorage.setItem('unrelated-user-key', 'keep')
+
+    const report = runDesktopPersistenceMigrations()
+
+    expect(localStorage.getItem('cc-haha-active-settings-tab')).toBeNull()
+    expect(localStorage.getItem('cc-haha-voice-input-device')).toBeNull()
+    expect(localStorage.getItem('cc-haha-voice-input-shortcut')).toBeNull()
+    expect(report.migratedKeys).toEqual(expect.arrayContaining([
+      'cc-haha-active-settings-tab',
+      'cc-haha-voice-input-device',
+      'cc-haha-voice-input-shortcut',
+    ]))
+    expect(JSON.parse(localStorage.getItem('cc-haha-open-tabs')!)).toEqual(JSON.parse(openTabs))
+    expect(localStorage.getItem('cc-haha-theme')).toBe('ink-blue')
+    expect(localStorage.getItem('cc-haha-locale')).toBe('zh')
+    expect(localStorage.getItem('cc-haha-app-zoom')).toBe('1.25')
+    expect(localStorage.getItem('unrelated-user-key')).toBe('keep')
+    expect(localStorage.getItem(DESKTOP_PERSISTENCE_VERSION_KEY)).toBe(String(CURRENT_DESKTOP_PERSISTENCE_SCHEMA_VERSION))
+
+    // 幂等：再次启动不再报告这些键，用户之后选中的其他标签也不会被误删。
+    const second = runDesktopPersistenceMigrations()
+    expect(second.migratedKeys).not.toContain('cc-haha-active-settings-tab')
+    expect(second.migratedKeys).not.toContain('cc-haha-voice-input-device')
+    expect(second.migratedKeys).not.toContain('cc-haha-voice-input-shortcut')
+    localStorage.setItem('cc-haha-active-settings-tab', 'general')
+    runDesktopPersistenceMigrations()
+    expect(localStorage.getItem('cc-haha-active-settings-tab')).toBe('general')
+  })
+
+  test('removes the retired voice input preferences even when Settings was left on another tab', () => {
+    // 只要旧版本写过麦克风或快捷键偏好就要清理，不依赖用户最后停在哪个设置页。
+    localStorage.setItem(DESKTOP_PERSISTENCE_VERSION_KEY, '7')
+    localStorage.setItem('cc-haha-active-settings-tab', 'about')
+    localStorage.setItem('cc-haha-voice-input-shortcut', '{not json')
+
+    const report = runDesktopPersistenceMigrations()
+
+    expect(localStorage.getItem('cc-haha-voice-input-shortcut')).toBeNull()
+    expect(report.migratedKeys).toContain('cc-haha-voice-input-shortcut')
+    expect(report.migratedKeys).not.toContain('cc-haha-voice-input-device')
+    expect(localStorage.getItem('cc-haha-active-settings-tab')).toBe('about')
+    expect(report.migratedKeys).not.toContain('cc-haha-active-settings-tab')
+  })
+
   test.each([
     ['the Trace list', '__traces__'],
     ['an unresolvable trace tab', '__trace__'],

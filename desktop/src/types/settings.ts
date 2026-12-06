@@ -12,11 +12,11 @@ export type ReasoningEffortLevel = EffortLevel
  * `light` was the pre-redesign key for the warm workspace; it migrates to
  * `warm-classic` (see lib/persistenceMigrations.ts).
  */
-export const THEME_MODES = ['white', 'paper', 'warm-classic', 'celadon', 'dark', 'ink-blue'] as const
+export const THEME_MODES = ['white', 'paper', 'warm-classic', 'celadon', 'dark', 'black', 'ink-blue'] as const
 export type ThemeMode = (typeof THEME_MODES)[number]
 
 /** The two themes on a dark ground. Drives `color-scheme` and Mermaid. */
-export const DARK_THEME_MODES = ['dark', 'ink-blue'] as const
+export const DARK_THEME_MODES = ['dark', 'black', 'ink-blue'] as const
 export type DarkThemeMode = (typeof DARK_THEME_MODES)[number]
 
 /**

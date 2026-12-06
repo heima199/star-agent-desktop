@@ -44,10 +44,6 @@ const PALETTE_CLASS = new RegExp(
  * the `warning` token pair, so it needed no `dark:` variants at all — the entry
  * is gone rather than reduced.
  *
- * `PetApp.tsx` used to sit here with 3, all in one `rose` error banner. It is
- * now on the `error` token pair, so its `dark:` variant went away with it —
- * that variant only ever covered one of the three themes anyway.
- *
  * `ComputerUseSettings.tsx` used to sit here with 21 — the permission-tier
  * status colors. They are now `--color-{success,warning,error}` and their
  * `-container` pairs, which also retired the `/5`–`/30` alpha modifiers that

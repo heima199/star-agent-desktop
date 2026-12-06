@@ -28,6 +28,10 @@ export type StarChatModel = {
   health?: string
   /** Comma list from the service when it says more than plain chat, e.g. `chat,vision`. */
   capability?: string
+  /** 后台「每次消耗次数」：一次对话按几次扣（整数 1–10，默认 1）。 */
+  consumeUnits?: number
+  /** 后台勾选的 NEW 角标。 */
+  isNew?: boolean
 }
 
 export type StarImageModel = {
@@ -88,8 +92,11 @@ export const STAR_PREFERRED_FAST_MODELS = [
 
 const CATALOG_FILE = 'catalog.json'
 const MIN_REFRESH_MS = 60_000
-/** 2: chat models whose capability lists more than `chat` (`chat,vision`) are kept, with `capability`. */
-export const STAR_CATALOG_VERSION = 2
+/**
+ * 2: chat models whose capability lists more than `chat` (`chat,vision`) are kept, with `capability`.
+ * 3: chat models carry `consumeUnits`（每次消耗次数）and `isNew`; an older file is refreshed in the background.
+ */
+export const STAR_CATALOG_VERSION = 3
 const STALE_REFRESH_RETRY_MS = 5 * 60_000
 let staleRefreshAt = 0
 
@@ -175,6 +182,7 @@ export function flattenStarCatalog(brandsRaw: unknown, desktopRaw: unknown): Sta
         ? sub.health
         : str(record(sub.health).level) || str(record(sub.health).status)
       const contextWindow = num(sub.contextWindow)
+      const consumeUnits = num(sub.consumeUnits)
       chat.set(id, {
         id,
         name: str(sub.name) || id,
@@ -185,6 +193,9 @@ export function flattenStarCatalog(brandsRaw: unknown, desktopRaw: unknown): Sta
         ...(contextWindow && contextWindow > 0 ? { contextWindow: Math.round(contextWindow) } : {}),
         ...(health ? { health } : {}),
         ...(capabilities.length > 1 ? { capability: capabilities.join(',') } : {}),
+        // 与后端 normalizeConsumeUnits 一致：取整，夹到 1–10。
+        ...(consumeUnits !== undefined ? { consumeUnits: Math.min(10, Math.max(1, Math.round(consumeUnits))) } : {}),
+        ...(sub.isNew === true ? { isNew: true } : {}),
       })
       hasChat = true
     }

@@ -8,11 +8,12 @@
  * the first source that provides one wins:
  *
  *   1. env `CC_HAHA_STAR_BASE_URL` / `CC_HAHA_STAR_APP_SECRET`
- *   2. `<config>/cc-haha/star/saas.json`  `{ "baseUrl", "appSecret" }`
+ *   2. `<config>/star-agent/star/saas.json`  `{ "baseUrl", "appSecret" }`
  *   3. `<app-root>/star-product.json`     `{ "saasBaseUrl", "saasAppSecret" }`
  *      (installed app: `resources/app.asar.unpacked/star-product.json`)
  */
 
+import { resolveAppDataDir } from '../../../utils/appDataDir.js'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
@@ -22,7 +23,7 @@ export const STAR_DEFAULT_BASE_URL = 'https://apisaas.spkx.cn'
 export const STAR_PRESET_ID = 'star-saas'
 export const STAR_PROVIDER_NAME = 'STAR'
 /** Name of the relay key this desktop creates in the user's STAR console. */
-export const STAR_RELAY_KEY_NAME = 'STAR cc-haha 桌面端'
+export const STAR_RELAY_KEY_NAME = 'STAR 桌面端'
 
 export type StarSettingsSource = 'env' | 'user' | 'product' | 'none'
 
@@ -37,9 +38,9 @@ export function claudeConfigRoot(env: NodeJS.ProcessEnv = process.env): string {
   return env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')
 }
 
-/** `<config>/cc-haha/star` — session, catalog cache, media tasks and outputs. */
+/** `<config>/star-agent/star` — session, catalog cache, media tasks and outputs. */
 export function starConfigDir(env: NodeJS.ProcessEnv = process.env): string {
-  return path.join(claudeConfigRoot(env), 'cc-haha', 'star')
+  return path.join(resolveAppDataDir(claudeConfigRoot(env)), 'star')
 }
 
 function readJsonObject(filePath: string): Record<string, unknown> | null {

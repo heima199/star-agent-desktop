@@ -134,7 +134,6 @@ export class ElectronServerRuntime {
   private readonly deps: ServerRuntimeDeps
   private readonly resolveSystemProxy?: (url: string) => Promise<string>
   private readonly localAccessToken = randomBytes(32).toString('base64url')
-  private readonly petAccessToken = randomBytes(32).toString('base64url')
   private sidecarEnvPromise: Promise<NodeJS.ProcessEnv> | null = null
   private systemProxyBridge: SystemProxyBridgeLike | null = null
   private server: ActiveServer | null = null
@@ -194,10 +193,6 @@ export class ElectronServerRuntime {
 
   getLocalAccessToken(): string {
     return this.localAccessToken
-  }
-
-  getPetAccessToken(): string {
-    return this.petAccessToken
   }
 
   getActiveServerUrl(): string | null {
@@ -521,14 +516,18 @@ export class ElectronServerRuntime {
   }
 
   private withServerAccessTokens(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-    return {
+    const serverEnv: NodeJS.ProcessEnv = {
       ...this.withLocalAccessToken(env),
-      CC_HAHA_PET_ACCESS_TOKEN: this.petAccessToken,
       // The STAR app offers STAR platform models only; the server refuses
       // provider changes that would add another model service
       // (src/server/config/modelPolicy.ts).
       CC_HAHA_MODEL_POLICY: 'star-only',
     }
+    // 桌宠已移除，宿主不再签发宠物令牌。服务端仍会读取这个变量
+    // （src/server/localAccessAuth.ts），所以要丢掉从父进程环境继承来的同名值，
+    // 否则一个外部已知的令牌就能打开服务端的宠物访问范围。
+    delete serverEnv.CC_HAHA_PET_ACCESS_TOKEN
+    return serverEnv
   }
 
   private removeOwnedAdapters(owned: SidecarChild[] | undefined, removed: SidecarChild[]) {

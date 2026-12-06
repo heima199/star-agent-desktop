@@ -31,7 +31,12 @@ export type StarQuota = {
   expiresAt: number | null
   normal?: StarUsage
   premium?: StarUsage
-  checkin?: { checked: boolean; times: number; credits: number }
+  /**
+   * 桌面端签到（sidecar 读 GET /desktop/checkin）：checked 今天领过没有，times 连签天数，
+   * credits 下一次签到能领的积分（没领时指今天，领过指明天），enabled 运营是否开着签到
+   *（旧版 sidecar 不带这一项，缺省当开着）。
+   */
+  checkin?: { checked: boolean; times: number; credits: number; enabled?: boolean }
 }
 
 export type StarChatModel = {
@@ -45,6 +50,10 @@ export type StarChatModel = {
   health?: string
   /** e.g. `chat,vision`; absent for plain chat models. */
   capability?: string
+  /** 后台「每次消耗次数」：一次对话按几次扣（整数 1–10）。旧目录缓存里没有。 */
+  consumeUnits?: number
+  /** 后台勾选的 NEW 角标。 */
+  isNew?: boolean
 }
 
 export type StarImageModel = {

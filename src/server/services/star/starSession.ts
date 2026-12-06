@@ -1,5 +1,5 @@
 /**
- * The signed-in STAR account, stored at `<config>/cc-haha/star/session.json`.
+ * The signed-in STAR account, stored at `<config>/star-agent/star/session.json`.
  *
  * Sync file access on purpose: the file is tiny, and the MCP tool handlers and
  * the session model catalog read it on hot paths without awaiting the server.

@@ -508,21 +508,22 @@ function ToolNode({ toolName, status }: { toolName: string; status: ToolRowStatu
 }
 
 const NODE_TONE: Record<ToolRowStatus, string> = {
-  idle: 'border-[var(--color-outline)] bg-[var(--color-surface)] text-[var(--color-text-tertiary)]',
-  done: 'border-[var(--color-outline)] bg-[var(--color-surface)] text-[var(--color-text-tertiary)]',
-  stopped: 'border-[var(--color-outline)] bg-[var(--color-surface)] text-[var(--color-text-tertiary)]',
-  running: 'border-[var(--color-info)] bg-[var(--color-info-container)] text-[var(--color-on-info-container)]',
+  // t3-style: a bare muted glyph, no circle — only waiting keeps a tint.
+  idle: 'border-transparent bg-transparent text-[var(--color-text-tertiary)]',
+  done: 'border-transparent bg-transparent text-[var(--color-text-tertiary)]',
+  stopped: 'border-transparent bg-transparent text-[var(--color-text-tertiary)]',
+  running: 'border-transparent bg-transparent text-[var(--color-text-secondary)]',
   waiting: 'border-[var(--color-warning)] bg-[var(--color-warning-container)] text-[var(--color-on-warning-container)]',
-  error: 'border-[var(--color-error-soft-hover)] bg-[var(--color-error-container)] text-[var(--color-on-error-container)]',
+  error: 'border-transparent bg-transparent text-[var(--color-text-secondary)]',
 }
 
 /** A standalone card leads with a plain glyph; the node belongs to the rail. */
 function CardToolIcon({ toolName, status }: { toolName: string; status: ToolRowStatus }) {
   const Icon = status === 'running' ? LoaderCircle : activitySegmentIcon(toolName)
   const tone = status === 'error'
-    ? 'text-[var(--color-error)]'
+    ? 'text-[var(--color-text-secondary)]'
     : status === 'running'
-      ? 'text-[var(--color-info)]'
+      ? 'text-[var(--color-text-secondary)]'
       : status === 'waiting'
         ? 'text-[var(--color-warning)]'
         : 'text-[var(--color-text-tertiary)]'
@@ -565,7 +566,7 @@ function ToolRowMeta({
 
   if (pendingSummary) {
     return (
-      <span className="inline-flex min-w-0 max-w-[58%] shrink-0 items-center gap-1 text-[12px] text-[var(--color-info)]">
+      <span className="inline-flex min-w-0 max-w-[58%] shrink-0 items-center gap-1 text-[12px] text-[var(--color-text-secondary)]">
         <span className="truncate">{pendingSummary}</span>
         {liveStatsSummary ? (
           <>
@@ -605,7 +606,7 @@ function ToolRowMeta({
 
   if (result.isError) {
     return outputSummary ? (
-      <span className="inline-flex min-w-0 shrink items-center gap-1 text-[12px] text-[var(--color-error)]">
+      <span className="inline-flex min-w-0 shrink items-center gap-1 text-[12px] text-[var(--color-text-secondary)]">
         <CircleX size={12} strokeWidth={2} className="shrink-0" aria-hidden="true" />
         <span className="min-w-0 truncate">{outputSummary}</span>
       </span>
@@ -706,13 +707,13 @@ function EnterPlanModeToolCallBlock({
           {t('settings.permissions.plan')}
         </span>
         {isPending ? (
-          <span className="inline-flex shrink-0 items-center gap-1 text-[12px] text-[var(--color-info)]">
+          <span className="inline-flex shrink-0 items-center gap-1 text-[12px] text-[var(--color-text-secondary)]">
             <LoaderCircle size={12} strokeWidth={2} className="animate-spin" aria-hidden="true" />
             {t('tool.preparingTool')}
           </span>
         ) : null}
         {result?.isError ? (
-          <CircleX size={14} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-[var(--color-error)]" />
+          <CircleX size={14} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-[var(--color-text-secondary)]" />
         ) : null}
       </div>
 
@@ -777,7 +778,7 @@ function PlanToolCallBlock({
           </span>
         ) : null}
         {isPending ? (
-          <span className="inline-flex shrink-0 items-center gap-1 text-[12px] text-[var(--color-info)]">
+          <span className="inline-flex shrink-0 items-center gap-1 text-[12px] text-[var(--color-text-secondary)]">
             <LoaderCircle size={12} strokeWidth={2} className="animate-spin" aria-hidden="true" />
             {t('tool.preparingTool')}
           </span>
@@ -832,7 +833,7 @@ function DetailHead({ label, children, tone = 'neutral' }: { label: ReactNode; c
     <div
       className={`flex h-[30px] items-center justify-between gap-2 border-b pl-3 pr-1.5 text-[12px] ${
         tone === 'error'
-          ? 'border-[var(--color-error-soft-hover)] text-[var(--color-on-error-container)]'
+          ? 'border-[var(--color-border)] text-[var(--color-text-secondary)]'
           : 'border-[var(--color-border)] text-[var(--color-text-tertiary)]'
       }`}
     >
@@ -993,7 +994,7 @@ function ShellTerminal({
         <>
           {result ? (
             <Badge
-              tone={isError ? 'danger' : 'success'}
+              tone='neutral'
               data-shell-exit={exitCode ?? 'error'}
             >
               {exitCode === null ? t('agentStatus.failed') : t('tool.exitCode', { code: exitCode })}
@@ -1022,7 +1023,7 @@ function ShellTerminal({
               data-shell-output=""
               tabIndex={0}
               className={`mt-1.5 max-h-[420px] overflow-auto whitespace-pre-wrap break-words font-mono text-[12px] leading-[1.65] focus:outline-none focus-visible:shadow-[var(--shadow-focus-ring)] ${
-                isError ? 'text-[var(--color-error)]' : 'text-[var(--color-code-fg)]'
+                isError ? 'text-[var(--color-text-secondary)]' : 'text-[var(--color-code-fg)]'
               }`}
             >
               {output.visible}
@@ -1152,7 +1153,7 @@ function TodoListView({ todos }: { todos: TodoItem[] }) {
                 todo.status === 'completed'
                   ? 'text-[var(--color-success)]'
                   : todo.status === 'in_progress'
-                    ? 'text-[var(--color-info)]'
+                    ? 'text-[var(--color-text-secondary)]'
                     : 'text-[var(--color-text-tertiary)]'
               }`}
             />
@@ -1403,7 +1404,7 @@ function renderResultOutput(
       {errorBody ? (
         <div
           data-tool-detail-surface="error"
-          className="overflow-hidden rounded-[var(--radius-md)] bg-[var(--color-error-container)]"
+          className="overflow-hidden rounded-[var(--radius-md)] bg-[var(--color-surface-container)]"
         >
           <DetailHead label={label} tone="error">
             <DetailCopyButton text={text} t={t} />

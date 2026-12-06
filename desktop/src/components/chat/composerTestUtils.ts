@@ -43,15 +43,6 @@ export function getComposerText(): string {
   return projectComposerDoc(getComposerView().state.doc).text
 }
 
-/** Place the caret at a projected text offset. */
-export function setComposerSelection(offset: number): void {
-  const view = getComposerView()
-  act(() => {
-    const pos = textOffsetToPmPos(view.state.doc, offset)
-    view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(pos))))
-  })
-}
-
 /**
  * jsdom has no Range geometry, which ProseMirror reads whenever a transaction
  * scrolls the selection into view. Returns the function that puts it back.

@@ -190,9 +190,9 @@ describe('Skills API', () => {
     const provider = (id: string, extra: Record<string, unknown> = {}) => ({
       id, presetId: 'custom', name: id, apiKey: 'fake-key', baseUrl: 'http://127.0.0.1:9/v1', models, ...extra,
     })
-    await fs.mkdir(path.join(tmpHome, '.claude', 'cc-haha'), { recursive: true })
+    await fs.mkdir(path.join(tmpHome, '.claude', 'star-agent'), { recursive: true })
     const writeProviders = (activeId: string | null) => fs.writeFile(
-      path.join(tmpHome, '.claude', 'cc-haha', 'providers.json'),
+      path.join(tmpHome, '.claude', 'star-agent', 'providers.json'),
       JSON.stringify({
         schemaVersion: 2,
         activeId,

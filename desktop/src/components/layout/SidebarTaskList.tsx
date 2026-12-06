@@ -1,5 +1,5 @@
 import { SessionScheduleMark } from '@/components/tasks/SessionScheduleMark'
-import { Check, Folder, GitBranch } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Folder, GitBranch } from 'lucide-react'
 import { Spinner } from '@/components/ui/Spinner'
 import type { TranslationKey } from '../../i18n'
 import { sessionTitleLabel } from '../../lib/sessionTitle'
@@ -12,6 +12,7 @@ import { isWorktreeSession, type SidebarTaskGroup, type SidebarTaskGroupId } fro
  * i18n 检查看不见 `t(\`a.${id}\`)`，五份文案里漏一个不会有人发现。
  */
 const GROUP_TITLE_KEYS: Record<SidebarTaskGroupId, TranslationKey> = {
+  pinned: 'sidebar.taskGroup.pinned',
   running: 'sidebar.taskGroup.running',
   today: 'sidebar.taskGroup.today',
   yesterday: 'sidebar.taskGroup.yesterday',
@@ -19,6 +20,8 @@ const GROUP_TITLE_KEYS: Record<SidebarTaskGroupId, TranslationKey> = {
   last30Days: 'sidebar.taskGroup.last30Days',
   earlier: 'sidebar.taskGroup.earlier',
 }
+
+const EMPTY_IDS: ReadonlySet<string> = new Set()
 
 type Translate = (key: TranslationKey, params?: Record<string, string | number>) => string
 
@@ -29,6 +32,11 @@ export type SidebarTaskListProps = {
   /** 停在权限请求上的会话：还没结束，但在等你，不是在干活。 */
   attentionSessionIds: ReadonlySet<string>
   selectedSessionIds: ReadonlySet<string>
+  /** Tasks the user marked unread: a dot until they open it. */
+  unreadSessionIds?: ReadonlySet<string>
+  /** Groups folded to their header. */
+  collapsedGroupIds?: ReadonlySet<string>
+  onToggleGroup?: (groupId: SidebarTaskGroupId) => void
   isBatchMode: boolean
   renamingId: string | null
   renameValue: string
@@ -47,6 +55,9 @@ export function SidebarTaskList({
   runningSessionIds,
   attentionSessionIds,
   selectedSessionIds,
+  unreadSessionIds = EMPTY_IDS,
+  collapsedGroupIds = EMPTY_IDS,
+  onToggleGroup,
   isBatchMode,
   renamingId,
   renameValue,
@@ -68,10 +79,20 @@ export function SidebarTaskList({
         >
           {/* `--color-text-tertiary` 在四个纸系主题下压到 4.31:1，够不上本项目
               4.5 的线。它在别处标的是相对时间那类装饰，这里却是分段本身。 */}
-          <div className="flex h-7 items-center px-2 text-[12px] font-semibold text-[var(--color-text-secondary)]">
-            {t(GROUP_TITLE_KEYS[group.id])}
-          </div>
-          <div>
+          <button
+            type="button"
+            data-testid={`sidebar-task-fold-${group.id}`}
+            aria-expanded={!collapsedGroupIds.has(group.id)}
+            title={t(collapsedGroupIds.has(group.id) ? 'sidebar.expandTaskGroup' : 'sidebar.collapseTaskGroup')}
+            onClick={() => onToggleGroup?.(group.id)}
+            className="group/task-group flex h-7 w-full items-center gap-1 rounded-[var(--radius-sm)] px-2 text-left text-[12px] font-semibold text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-border-focus)]"
+          >
+            <span className="min-w-0 flex-1 truncate">{t(GROUP_TITLE_KEYS[group.id])}</span>
+            <span className="shrink-0 opacity-0 transition-opacity group-hover/task-group:opacity-100 group-focus-visible/task-group:opacity-100" aria-hidden="true">
+              {collapsedGroupIds.has(group.id) ? <ChevronRight size={13} strokeWidth={1.75} /> : <ChevronDown size={13} strokeWidth={1.75} />}
+            </span>
+          </button>
+          <div hidden={collapsedGroupIds.has(group.id)}>
             {group.sessions.map((session) => (
               <div
                 key={session.id}
@@ -98,6 +119,7 @@ export function SidebarTaskList({
                     isSelected={selectedSessionIds.has(session.id)}
                     isRunning={runningSessionIds.has(session.id)}
                     needsAttention={attentionSessionIds.has(session.id)}
+                    isUnread={unreadSessionIds.has(session.id) && session.id !== activeTabId}
                     isBatchMode={isBatchMode}
                     workspaceLabel={workspaceLabelFor(session)}
                     onClick={onSessionClick}
@@ -120,6 +142,7 @@ function SidebarTaskRow({
   isSelected,
   isRunning,
   needsAttention,
+  isUnread = false,
   isBatchMode,
   workspaceLabel,
   onClick,
@@ -131,6 +154,7 @@ function SidebarTaskRow({
   isSelected: boolean
   isRunning: boolean
   needsAttention: boolean
+  isUnread?: boolean
   isBatchMode: boolean
   workspaceLabel: string
   onClick: (event: React.MouseEvent, session: SessionListItem) => void
@@ -152,7 +176,7 @@ function SidebarTaskRow({
           ? 'sidebar-session-row--selected bg-[var(--color-sidebar-item-active)] text-[var(--color-text-primary)] shadow-[0_0_0_1px_var(--color-border),var(--shadow-raised)]'
           : isActive
           ? 'sidebar-session-row--active bg-[var(--color-sidebar-item-active)] text-[var(--color-text-primary)] shadow-[0_0_0_1px_var(--color-border),var(--shadow-raised)]'
-          : 'sidebar-session-row--idle text-[var(--color-text-secondary)] hover:bg-[var(--color-sidebar-item-hover)] hover:text-[var(--color-text-primary)]'
+          : 'sidebar-session-row--idle text-[var(--color-text-primary)] hover:bg-[var(--color-sidebar-item-hover)]'
         }
       `}
       aria-pressed={isBatchMode ? isSelected : undefined}
@@ -171,7 +195,7 @@ function SidebarTaskRow({
             {isSelected && <Check size={12} strokeWidth={2} aria-hidden="true" />}
           </span>
         ) : null}
-        <span className={`min-w-0 flex-1 truncate text-[13px] ${isActive || isSelected ? 'font-medium' : ''}`}>{title}</span>
+        <span className="min-w-0 flex-1 truncate text-[14px] font-medium">{title}</span>
         <SessionScheduleMark sessionId={session.id} />
         <span className="ml-auto flex h-4 flex-shrink-0 items-center justify-end">
           {needsAttention ? (
@@ -187,6 +211,15 @@ function SidebarTaskRow({
             >
               {/* 外层已经带名字了，spinner 本身保持静默。 */}
               <Spinner size={12} />
+            </span>
+          ) : isUnread ? (
+            <span
+              data-testid="sidebar-task-unread"
+              className="inline-flex h-4 w-4 items-center justify-center"
+              aria-label={t('sidebar.unreadMark')}
+              title={t('sidebar.unreadMark')}
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-text-tertiary)]" />
             </span>
           ) : null}
         </span>

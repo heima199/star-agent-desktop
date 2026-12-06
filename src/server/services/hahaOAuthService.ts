@@ -9,6 +9,7 @@
  * 不复制粘贴 —— 保证跟 CLI 走同一套协议实现。
  */
 
+import { resolveAppDataDir } from '../../utils/appDataDir.js'
 import * as fs from 'fs/promises'
 import * as os from 'os'
 import * as path from 'path'
@@ -122,7 +123,7 @@ export class HahaOAuthService {
   private getOAuthFilePath(): string {
     const configDir =
       process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')
-    return path.join(configDir, 'cc-haha', 'oauth.json')
+    return path.join(resolveAppDataDir(configDir), 'oauth.json')
   }
 
   async loadTokens(): Promise<StoredOAuthTokens | null> {

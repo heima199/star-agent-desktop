@@ -1,7 +1,7 @@
 /**
  * The name IM replies give this app: "X Agent", X being the product name the
  * STAR console sets. The local server caches that name in
- * `<CLAUDE_CONFIG_DIR or ~/.claude>/cc-haha/star/brand.json` (`{ "name" }`);
+ * `<CLAUDE_CONFIG_DIR or ~/.claude>/star-agent/star/brand.json` (`{ "name" }`);
  * the adapters run in their own process and read the same file.
  *
  * Same rules as src/utils/starBrand.ts (which this package does not import):
@@ -14,6 +14,17 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
+
+/**
+ * The app folder under the Claude config dir: star-agent, or cc-haha while an
+ * older install has not been renamed yet — the same rule as src/utils/appDataDir.ts.
+ */
+function resolveAppDataDir(configDir: string): string {
+  const current = path.join(configDir, 'star-agent')
+  if (fs.existsSync(current)) return current
+  const legacy = path.join(configDir, 'cc-haha')
+  return fs.existsSync(legacy) ? legacy : current
+}
 
 /** The name when the console sets none, or before the server ever fetched one. */
 export const IM_BRAND_DEFAULT = 'STAR'
@@ -38,7 +49,7 @@ export function imAgentNameOf(brand: string): string {
 
 export function imBrandFile(env: NodeJS.ProcessEnv = process.env, home: string = os.homedir()): string {
   const configDir = env.CLAUDE_CONFIG_DIR || path.join(home, '.claude')
-  return path.join(configDir, 'cc-haha', 'star', 'brand.json')
+  return path.join(resolveAppDataDir(configDir), 'star', 'brand.json')
 }
 
 function readBrandName(file: string): string {

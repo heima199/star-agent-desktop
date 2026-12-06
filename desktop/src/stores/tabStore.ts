@@ -80,11 +80,11 @@ type PersistedTab = {
 }
 
 /**
- * STAR pages whose tab survives a reload. Design holds an open project (chat on
- * the left, canvas on the right); dropping its tab on reload lost the canvas
- * and left only the project's chat, as a plain session tab.
+ * STAR pages whose tab survives a reload. Design used to be one (it holds an
+ * open project), but the Design mode was retired in 2026-12: a Design tab saved
+ * by an older build is now dropped on restore instead of reopening the page.
  */
-const PERSISTENT_STAR_PAGE_IDS: ReadonlySet<string> = new Set(['design'])
+const PERSISTENT_STAR_PAGE_IDS: ReadonlySet<string> = new Set<string>()
 
 function isPersistentStarPageTab(tab: { sessionId: string }): boolean {
   return tab.sessionId.startsWith(STAR_PAGE_TAB_PREFIX) &&

@@ -1674,9 +1674,9 @@ describe('Models API', () => {
     it('reads the signed-in DeepSeek account listing even while another provider is active', async () => {
       const providerSvc = new ProviderService()
       await providerSvc.activateProvider('grok-official')
-      await fs.mkdir(path.join(tmpDir, 'cc-haha'), { recursive: true })
+      await fs.mkdir(path.join(tmpDir, 'star-agent'), { recursive: true })
       await fs.writeFile(
-        path.join(tmpDir, 'cc-haha', 'deepseek-oauth.json'),
+        path.join(tmpDir, 'star-agent', 'deepseek-oauth.json'),
         JSON.stringify({ token: 'fake-account-token', issuer: 'https://platform.deepseek.com', deviceId: 'fake-device' }),
       )
       await fs.writeFile(

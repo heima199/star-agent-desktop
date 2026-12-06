@@ -16,7 +16,7 @@ import { settingsApi } from '@/api/settings'
 import { STAR_OPEN_SETTINGS_EVENT } from '@/lib/starSettingsEvent'
 import { useOpenTargetStore } from '@/stores/openTargetStore'
 import { useSettingsStore } from '@/stores/settingsStore'
-import { useUIStore } from '@/stores/uiStore'
+import { useUIStore, type SettingsTab } from '@/stores/uiStore'
 import { ACCENT_STORAGE_KEY, MONO_ACCENT } from '@/theme/accent'
 import { StarSettingsHost } from './StarSettingsModal'
 
@@ -167,6 +167,25 @@ describe('StarSettingsHost', () => {
     const dialog = openSettings()
     expect(within(dialog).getByRole('button', { name: '运行环境' })).toHaveAttribute('aria-current', 'page')
     expect(await within(dialog).findByTestId('terminal-pane')).toBeInTheDocument()
+  })
+
+  // 语音输入是「个性化」分组下唯一的一项；它移除后整个分组随之去掉，不留空分类。
+  it('no longer lists 个性化 or 语音输入, and the 功能 group starts with 记忆与进化', () => {
+    const dialog = openSettings()
+
+    expect(within(dialog).queryByRole('button', { name: '个性化' })).not.toBeInTheDocument()
+    expect(within(dialog).queryByText('语音输入')).not.toBeInTheDocument()
+    const features = within(dialog).getByText('功能').parentElement!
+    expect(within(features).getAllByRole('button')[0]).toHaveTextContent('记忆与进化')
+  })
+
+  it('falls back to 通用 when a stale request still asks for the removed voice tab', () => {
+    // 旧版本留在内存里的跳转请求：类型上已没有 'voice'，运行时仍要落到默认分类而不是空白页。
+    useUIStore.setState({ pendingSettingsTab: 'voice' as unknown as SettingsTab })
+    const dialog = openSettings()
+
+    expect(within(dialog).getByRole('button', { name: '通用' })).toHaveAttribute('aria-current', 'page')
+    expect(useUIStore.getState().pendingSettingsTab).toBeNull()
   })
 
   // 存储与保留 opened the whole settings page it borrows its sections from: theme,

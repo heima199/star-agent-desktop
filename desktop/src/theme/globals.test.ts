@@ -237,7 +237,7 @@ describe('desktop theme tokens', () => {
   it('keeps the UI zoom slider thumb visible on both ink grounds', () => {
     // The thumb is a light disc on a light track; on a dark ground it needs an
     // accent border to read at all. Both dark palettes get the override.
-    expect(css).toContain('[data-theme="dark"] .settings-zoom-control,\n[data-theme="ink-blue"] .settings-zoom-control')
+    expect(css).toContain('[data-theme="dark"] .settings-zoom-control,\n[data-theme="black"] .settings-zoom-control,\n[data-theme="ink-blue"] .settings-zoom-control')
     expect(css).toContain('--settings-zoom-thumb-bg: var(--color-surface-bright);')
     expect(css).toContain('--settings-zoom-thumb-border: var(--color-brand);')
     expect(css).toContain('box-shadow: var(--settings-zoom-thumb-shadow);')
@@ -288,65 +288,6 @@ describe('desktop theme tokens', () => {
     expect(css).toContain('.settings-terminal-host .xterm-helper-textarea')
     expect(css).toContain('left: -9999em;')
     expect(css).toContain('overflow: hidden;')
-  })
-
-  it('keeps the pet task card controls above the mascot hit target', () => {
-    const mascotCss = getCssBetween('.pet-mascot-button {', '.pet-mascot-wrap {')
-    const cardCss = getCssBetween('.pet-activity-card {', '.pet-activity-card[data-expanded=')
-
-    expect(mascotCss).toContain('z-index: 10;')
-    expect(cardCss).toContain('z-index: 15;')
-  })
-
-  it('restacks the pet task card under the mascot when the host flips it', () => {
-    // Reaching the macOS menu bar puts the window's top edge above the work
-    // area, and the card lives in exactly that strip. The host asks for the
-    // flip; without every one of these rules the card stays behind the menu
-    // bar, or lands on the mascot instead of beside it (#1140).
-    const stackCss = getCssBetween(
-      ".pet-window-stack[data-panel-placement='below'] {",
-      '.pet-mascot-button {',
-    )
-    expect(stackCss).toContain('justify-content: flex-start;')
-    expect(stackCss).toContain('padding: 12px 12px 0;')
-
-    const mascotCss = getCssBetween(
-      ".pet-window-stack[data-panel-placement='below'] .pet-mascot-wrap {",
-      '}',
-    )
-    expect(mascotCss).toContain('order: 1;')
-
-    const cardCss = getCssBetween(
-      ".pet-window-stack[data-panel-placement='below'] .pet-activity-card {",
-      '}',
-    )
-    expect(cardCss).toContain('order: 2;')
-    expect(cardCss).toContain('margin-top: 12px;')
-    expect(cardCss).toContain('margin-bottom: 0;')
-
-    // The collapse control hangs off the card's mascot-facing edge, so flipping
-    // the card has to flip the control with it. Its selector also has to outrank
-    // the expanded-state rule that pins `top: auto`, whatever the source order.
-    const toggleCss = getCssBetween(
-      ".pet-window-stack[data-panel-placement='below'] .pet-activity-card .pet-panel-toggle {",
-      '}',
-    )
-    expect(toggleCss).toContain('top: -31px;')
-    expect(toggleCss).toContain('bottom: auto;')
-  })
-
-  it('moves the mascot to the outside of the fixed pet window at side edges', () => {
-    const leftCss = getCssBetween(
-      ".pet-window-stack[data-panel-horizontal='left'] .pet-mascot-wrap {",
-      '}',
-    )
-    const rightCss = getCssBetween(
-      ".pet-window-stack[data-panel-horizontal='right'] .pet-mascot-wrap {",
-      '}',
-    )
-
-    expect(leftCss).toContain('align-self: flex-end;')
-    expect(rightCss).toContain('align-self: flex-start;')
   })
 
   it('binds the dark variant to the app theme attribute, not the operating system', () => {
@@ -510,8 +451,7 @@ describe('animation classes', () => {
   )
 
   it('pairs every animation reference with a defined keyframe', () => {
-    // Regression: `.pet-status-pulse` referenced a `pet-status-pulse` keyframe
-    // that never existed, so the class was silently inert.
+    // 回归：曾有一个 class 引用了根本不存在的 keyframe，于是它悄无声息地失效了。
     const missing: string[] = []
     for (const match of normalizedCss.matchAll(/animation(?:-name)?:\s*([^;]+);/g)) {
       for (const part of match[1]!.split(',')) {
@@ -551,8 +491,8 @@ describe('terminal palette tokens', () => {
 
   function terminalTokens(theme: string) {
     const blocks = [getThemeBlock(':root')]
-    if (theme === 'dark' || theme === 'ink-blue') {
-      blocks.push(getThemeBlock('[data-theme="dark"],\n[data-theme="ink-blue"]'))
+    if (theme === 'dark' || theme === 'black' || theme === 'ink-blue') {
+      blocks.push(getThemeBlock('[data-theme="dark"],\n[data-theme="black"],\n[data-theme="ink-blue"]'))
     }
     blocks.push(getThemeBlock(`[data-theme="${theme}"]`))
     const tokens = new Map(Array.from(blocks.join('\n').matchAll(/(--[\w-]+):\s*([^;]+);/g), (match) => [match[1]!, match[2]!.trim()]))
@@ -665,5 +605,27 @@ describe('content card', () => {
     expect(block).toMatch(/border-radius:\s*var\(--radius-xl\);/)
     expect(block).toMatch(/background:\s*var\(--color-surface\);/)
     expect(block).not.toMatch(/(^|[\s;])border(-(top|right|bottom|left))?(-width|-style|-color)?:/)
+  })
+})
+
+describe('desktop drag regions', () => {
+  // 对话一长、侧栏一滚，滚出可视区的按钮仍按原位置算 no-drag（Electron 不按 overflow
+  // 裁剪 app-region 矩形），会在标题栏上打出一个个洞，标题栏就拖不动了。
+  it('keeps scrolled content from punching no-drag holes into the title bar', () => {
+    const controls = ':is(button, input, textarea, select, a, [role="button"], [draggable="true"])'
+    expect(normalizedCss).toContain(`.app-shell main ${controls},\n.sidebar-scroll-area ${controls} {\n  app-region: initial;\n  -webkit-app-region: initial;\n}`)
+    // 主内容区里真正的拖动区（标题栏）上的按钮仍然可点。
+    expect(normalizedCss).toContain(`.app-shell main [data-desktop-drag-region] ${controls} {\n  app-region: no-drag;\n  -webkit-app-region: no-drag;\n}`)
+  })
+})
+
+describe('new-session page in a short window', () => {
+  // 矮窗口里标题区不能把品牌图标裁掉一半：逐级收起图标、提示词条和副标题。
+  it('folds the hero away step by step instead of clipping its top', () => {
+    expect(normalizedCss).toContain('.empty-session-page {\n  container: empty-page / size;\n}')
+    expect(normalizedCss).toMatch(/@container empty-page \(max-height: 560px\) \{\s*\.empty-hero-seal \{ display: none; \}/)
+    expect(normalizedCss).toMatch(/@container empty-page \(max-height: 480px\) \{\s*\.empty-page-strip \{ display: none; \}/)
+    expect(normalizedCss).toContain('.empty-hero-fit {\n  container: empty-hero / size;\n}')
+    expect(normalizedCss).toMatch(/@container empty-hero \(max-height: 310px\) \{\s*\.empty-hero-strip \{ display: none; \}/)
   })
 })

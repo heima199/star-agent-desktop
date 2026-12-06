@@ -1,6 +1,7 @@
 import memoize from 'lodash-es/memoize.js'
 import { homedir } from 'os'
 import { join } from 'path'
+import { resolveAppDataDir } from './appDataDir.js'
 
 // Memoized: 150+ callers, many on hot paths. Keyed off CLAUDE_CONFIG_DIR so
 // tests that change the env var get a fresh value without explicit cache.clear.
@@ -13,8 +14,9 @@ export const getClaudeConfigHomeDir = memoize(
   () => process.env.CLAUDE_CONFIG_DIR,
 )
 
-export function getCcHahaDir(): string {
-  return join(getClaudeConfigHomeDir(), 'cc-haha')
+/** The app's own folder in the Claude config dir (see appDataDir.ts): star-agent, or cc-haha until it is renamed. */
+export function getAppDataDir(): string {
+  return resolveAppDataDir(getClaudeConfigHomeDir())
 }
 
 export function getTeamsDir(): string {

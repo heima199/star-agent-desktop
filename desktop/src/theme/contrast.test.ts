@@ -30,8 +30,9 @@ const THEME_BLOCKS = {
   paper: ['[data-theme="paper"]', ':root', '@theme'],
   'warm-classic': ['[data-theme="warm-classic"]', ':root', '@theme'],
   celadon: ['[data-theme="celadon"]', ':root', '@theme'],
-  dark: ['[data-theme="dark"]', '[data-theme="dark"],\n[data-theme="ink-blue"]', ':root', '@theme'],
-  'ink-blue': ['[data-theme="ink-blue"]', '[data-theme="dark"],\n[data-theme="ink-blue"]', ':root', '@theme'],
+  dark: ['[data-theme="dark"]', '[data-theme="dark"],\n[data-theme="black"],\n[data-theme="ink-blue"]', ':root', '@theme'],
+  black: ['[data-theme="black"]', '[data-theme="dark"],\n[data-theme="black"],\n[data-theme="ink-blue"]', ':root', '@theme'],
+  'ink-blue': ['[data-theme="ink-blue"]', '[data-theme="dark"],\n[data-theme="black"],\n[data-theme="ink-blue"]', ':root', '@theme'],
 } as const
 
 /**

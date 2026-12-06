@@ -19,9 +19,7 @@ param(
 #                         (the only step that needs the Visual Studio C++ tools).
 #   SKIP_PACKAGE_SMOKE=1  Skip static package-smoke verification after copying artifacts.
 #
-# The STAR Code IDE in build-resources/star-code is shipped as staged
-# (`bun run stage:star-code`). A Windows STAR Code build is x64; Windows 11 on
-# ARM runs it translated.
+# The STAR Code IDE is no longer bundled into the installer (2026-12).
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest

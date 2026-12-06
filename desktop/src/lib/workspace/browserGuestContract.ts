@@ -11,7 +11,13 @@
  * restore identity* — which page to reopen after a restart — and must never be
  * turned into a partition name, or every tab would get its own cookie jar.
  */
-export const WORKSPACE_BROWSER_PARTITION = 'persist:cc-haha-browser-app'
+export const WORKSPACE_BROWSER_PARTITION = 'persist:star-agent-browser-app'
+
+/**
+ * The partition's folder under `<userData>/Partitions` in builds before it was
+ * renamed; the desktop host moves it over at startup (electron/services/appDataMigration.ts).
+ */
+export const LEGACY_WORKSPACE_BROWSER_PARTITION_DIR = 'cc-haha-browser-app'
 
 /**
  * A `<webview>` creates no guest until it has a `src`. The renderer always

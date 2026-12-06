@@ -45,40 +45,44 @@ function renderPopover(overrides: Partial<React.ComponentProps<typeof ReasoningE
 }
 
 describe('ReasoningEffortPopover', () => {
-  // 「素」: the effort control is a five-way segmented track inside a menu
-  // sheet (white, hairline, `--radius-lg`, dropdown shadow), headed by the
-  // section label — the old serif level name over a slider knob is gone.
-  it('renders the effort as a segmented track inside the shared menu sheet', () => {
+  // Claude 桌面端的推理强度菜单：一句说明，下面竖排各档位，选中的打勾。
+  it('renders the effort as a vertical list of levels inside the shared menu sheet', () => {
     renderPopover()
 
     const popover = screen.getByTestId('reasoning-effort-popover')
-    expect(popover).toHaveStyle({ width: '320px' })
+    expect(popover).toHaveStyle({ width: '300px' })
     expect(popover).toHaveClass('rounded-[var(--radius-lg)]', 'border-[var(--color-border)]', 'shadow-[var(--shadow-dropdown)]', 'p-1')
-    expect(popover.querySelectorAll('svg')).toHaveLength(0)
-    expect(screen.getByTestId('reasoning-effort-context-label')).toHaveTextContent('推理强度')
-    expect(screen.getByTestId('reasoning-effort-header')).toHaveClass('text-[11px]', 'font-semibold')
+    expect(screen.getByTestId('reasoning-effort-description')).toHaveTextContent('强度越高')
     const slider = screen.getByRole('slider', { name: '推理强度' })
-    expect(slider).toHaveClass('h-[30px]', 'bg-[var(--color-surface-container)]')
-    expect(slider).toHaveStyle({ gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' })
+    expect(slider).toHaveAttribute('aria-orientation', 'vertical')
+    expect(slider).toHaveClass('flex-col')
     expect(screen.getAllByTestId('reasoning-effort-stop').map((stop) => stop.textContent))
       .toEqual(['低', '中', '高', '极高', '最大'])
   })
 
-  it('lifts only the selected segment, from tokens that survive the ink themes', () => {
+  it('checks only the selected level, without the brand fill on the row', () => {
     renderPopover()
 
     const stops = screen.getAllByTestId('reasoning-effort-stop')
     const selected = stops.filter((stop) => stop.hasAttribute('data-selected'))
     expect(selected).toHaveLength(1)
     expect(selected[0]).toHaveTextContent('极高')
-    // The lifted segment of SegmentedControl, not a terracotta fill: brand is
-    // reserved for the send key and selection checks.
-    expect(selected[0]).toHaveClass('bg-[var(--color-surface-container-lowest)]', 'shadow-[var(--shadow-segment)]')
+    expect(selected[0]).toHaveClass('font-medium')
+    expect(selected[0]!.querySelectorAll('svg')).toHaveLength(1)
     for (const stop of stops) {
-      expect(stop.className).not.toMatch(/white/)
-      expect(stop.className).not.toMatch(/\/\d+/)
+      if (stop !== selected[0]) expect(stop.querySelector('svg')).toBeNull()
+      // 品牌色只给那个勾，不铺满整行。
       expect(stop.className).not.toContain('--color-brand')
+      expect(stop.className).not.toMatch(/\/\d+/)
     }
+  })
+
+  it('tags the model default as recommended', () => {
+    renderPopover({ recommended: 'medium' })
+
+    const recommended = screen.getByTestId('reasoning-effort-recommended')
+    expect(recommended).toHaveTextContent('推荐')
+    expect(recommended.closest('[data-testid="reasoning-effort-stop"]')).toHaveTextContent('中')
   })
 
   it('renders every model-supported stop and exposes the selected localized value', () => {
@@ -96,22 +100,10 @@ describe('ReasoningEffortPopover', () => {
     expect(slider).toHaveClass('focus-visible:ring-[var(--color-border-focus)]')
   })
 
-  it('selects a discrete stop from the track', () => {
+  it('selects the level that is clicked', () => {
     const { onChange } = renderPopover()
-    const slider = screen.getByRole('slider', { name: '推理强度' })
-    vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue({
-      x: 0,
-      y: 0,
-      width: 400,
-      height: 48,
-      top: 0,
-      right: 400,
-      bottom: 48,
-      left: 0,
-      toJSON: () => ({}),
-    })
 
-    fireEvent.click(slider, { clientX: 200 })
+    fireEvent.click(screen.getAllByTestId('reasoning-effort-stop')[2]!)
 
     expect(onChange).toHaveBeenCalledWith('high')
   })

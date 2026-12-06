@@ -115,8 +115,8 @@ describe('ActivitySettings', () => {
       preferences: {
         schemaVersion: 2,
         profile: {
-          displayName: 'cc-haha',
-          subtitle: 'github.com/NanmiCoder/cc-haha',
+          displayName: '',
+          subtitle: 'github.com/octo-org/octo-repo',
           avatarFile: null,
           avatarUpdatedAt: null,
         },
@@ -153,8 +153,8 @@ describe('ActivitySettings', () => {
       preferences: {
         schemaVersion: 2,
         profile: {
-          displayName: 'cc-haha',
-          subtitle: 'github.com/NanmiCoder/cc-haha',
+          displayName: '',
+          subtitle: 'github.com/octo-org/octo-repo',
           avatarFile: 'profile/avatar.png',
           avatarUpdatedAt: '2026-05-09T12:00:00.000Z',
         },
@@ -172,8 +172,8 @@ describe('ActivitySettings', () => {
       preferences: {
         schemaVersion: 2,
         profile: {
-          displayName: 'cc-haha',
-          subtitle: 'github.com/NanmiCoder/cc-haha',
+          displayName: '',
+          subtitle: 'github.com/octo-org/octo-repo',
           avatarFile: null,
           avatarUpdatedAt: null,
         },
@@ -207,9 +207,9 @@ describe('ActivitySettings', () => {
     expect(screen.queryByText('cc-haha')).not.toBeInTheDocument()
     expect(screen.getByAltText('PRIVO avatar')).toHaveAttribute('src', '/app-icon.png')
     expect(screen.getByAltText('PRIVO avatar')).toHaveClass('scale-[1.28]')
-    expect(screen.getByRole('link', { name: 'github.com/NanmiCoder/cc-haha' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'github.com/octo-org/octo-repo' })).toHaveAttribute(
       'href',
-      'https://github.com/NanmiCoder/cc-haha',
+      'https://github.com/octo-org/octo-repo',
     )
     // 2,672,000 + 64,000 + 128,000 tokens.
     expect(screen.getByTestId('token-total-value')).toHaveTextContent('2.9')

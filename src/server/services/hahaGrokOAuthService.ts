@@ -1,3 +1,4 @@
+import { resolveAppDataDir } from '../../utils/appDataDir.js'
 import * as fs from 'fs/promises'
 import * as os from 'os'
 import * as path from 'path'
@@ -69,7 +70,7 @@ function escapeHtml(value: string): string {
 
 export function getHahaGrokOAuthFilePath(): string {
   const configDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')
-  return path.join(configDir, 'cc-haha', 'grok-oauth.json')
+  return path.join(resolveAppDataDir(configDir), 'grok-oauth.json')
 }
 
 export class HahaGrokOAuthService {

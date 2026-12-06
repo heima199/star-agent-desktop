@@ -20,14 +20,16 @@ describe('desktop index startup diagnostics', () => {
     expect(html).toContain('Desktop app did not finish bootstrapping within')
   })
 
-  it('lets the renderer play blob: audio, for the voice settings recording playback', () => {
+  // 语音设置的录音回放已随语音输入移除；media-src blob: 仍要保留，
+  // STAR 生成的视频（starMedia 的 <video src="blob:...">）靠它播放。
+  it('lets the renderer play blob: media, for STAR video outputs', () => {
     const csp = html.match(/http-equiv="Content-Security-Policy"\s+content="([^"]+)"/)?.[1] ?? ''
     const directives = new Map(csp.split(';').map(part => part.trim()).filter(Boolean).map((part) => {
       const [name, ...sources] = part.split(/\s+/)
       return [name, sources] as const
     }))
 
-    // Without media-src, <audio src="blob:..."> falls back to default-src 'self' and is blocked.
+    // Without media-src, <video src="blob:..."> falls back to default-src 'self' and is blocked.
     expect(directives.get('media-src')).toEqual(["'self'", 'blob:'])
     // Only media playback was opened up: the restrictive directives stay as they were.
     expect(directives.get('default-src')).toEqual(["'self'"])

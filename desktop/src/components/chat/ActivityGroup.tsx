@@ -6,6 +6,8 @@ import { MobileBottomSheet } from '@/components/ui/MobileBottomSheet'
 import { ToolCallBlock, formatDuration } from './ToolCallBlock'
 import { ThinkingBlock } from './ThinkingBlock'
 import { ToolResultImages } from './ToolResultImages'
+import { TaskPlanCard } from './TaskPlanCard'
+import { parseTodos } from './toolCallPresentation'
 import {
   activityDurationMs,
   activityStepToolCalls,
@@ -54,8 +56,6 @@ type Props = {
   presentation?: 'inline' | 'sheet'
 }
 
-const MAX_HEADER_ICONS = 3
-
 function isAwaiting(toolCall: ToolCall, awaiting?: ReadonlySet<string>): boolean {
   if (!awaiting || awaiting.size === 0) return false
   return awaiting.has(toolCall.toolUseId) ||
@@ -69,11 +69,8 @@ function isAwaiting(toolCall: ToolCall, awaiting?: ReadonlySet<string>): boolean
  */
 export function ToolTimeline({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
+    // t3-style: rows stand on their own, no connecting rail.
     <div data-tool-timeline="" className={`relative ${className}`}>
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute bottom-3 left-[10.5px] top-3 w-px bg-[var(--color-outline)]"
-      />
       {children}
     </div>
   )
@@ -175,11 +172,9 @@ export const ActivityGroup = memo(function ActivityGroup({
   const elapsed = activityDurationMs(steps, resultMap)
   const durationLabel = !isRunning && typeof elapsed === 'number' ? formatDuration(elapsed) : ''
   const summaryText = formatActivitySummary(segments, t)
-  // One glyph per kind of work: searching the web and reading a page share the
-  // globe, and two globes side by side read as a rendering glitch.
-  const headerIcons = segments
-    .filter((segment, index) => segments.findIndex((other) => other.icon === segment.icon) === index)
-    .slice(0, MAX_HEADER_ICONS)
+  // The newest TodoWrite of this run is its current plan.
+  // Plain computation, not a hook: this component returns early on some renders.
+  const latestPlan = latestTodoPlan(steps)
 
   if (presentation === 'sheet') {
     const lastToolStep = [...steps].reverse().find((step) => step.kind === 'tool')
@@ -203,7 +198,7 @@ export const ActivityGroup = memo(function ActivityGroup({
         data-presentation="sheet"
         data-running={isRunning ? 'true' : 'false'}
         className={`overflow-hidden rounded-[var(--radius-lg)] border bg-[var(--color-surface-container-lowest)] ${
-          showsProgress ? 'border-[var(--color-info)]' : 'border-[var(--color-border)]'
+          showsProgress ? 'border-[var(--color-border)]' : 'border-[var(--color-border)]'
         }`}
       >
         <button
@@ -219,9 +214,9 @@ export const ActivityGroup = memo(function ActivityGroup({
               awaitingCount > 0
                 ? 'border-[var(--color-warning)] bg-[var(--color-warning-container)] text-[var(--color-on-warning-container)]'
                 : showsProgress
-                ? 'border-[var(--color-info)] bg-[var(--color-info-container)] text-[var(--color-on-info-container)]'
+                ? 'border-[var(--color-outline)] bg-[var(--color-surface)] text-[var(--color-text-secondary)]'
                 : failedCount > 0
-                ? 'border-[var(--color-error-container)] bg-[var(--color-error-container)] text-[var(--color-on-error-container)]'
+                ? 'border-[var(--color-outline)] bg-[var(--color-surface)] text-[var(--color-text-secondary)]'
                 : 'border-[var(--color-success)] bg-[var(--color-success-container)] text-[var(--color-on-success-container)]'
             }`}
           >
@@ -238,7 +233,7 @@ export const ActivityGroup = memo(function ActivityGroup({
               {t('permission.awaitingApproval')}
             </span>
           ) : showsProgress ? (
-            <span className="shrink-0 whitespace-nowrap text-[12px] text-[var(--color-info)]">{t('agentStatus.running')}</span>
+            <span className="shrink-0 whitespace-nowrap text-[12px] text-[var(--color-text-secondary)]">{t('agentStatus.running')}</span>
           ) : durationLabel ? (
             <span className="shrink-0 whitespace-nowrap font-mono text-[11px] tabular-nums text-[var(--color-text-tertiary)]">{durationLabel}</span>
           ) : null}
@@ -288,12 +283,6 @@ export const ActivityGroup = memo(function ActivityGroup({
           title={summaryText}
           className="group/activity flex min-h-[28px] w-full items-center gap-2 rounded-[var(--radius-sm)] text-left text-[13px] focus:outline-none focus-visible:shadow-[var(--shadow-focus-ring)]"
         >
-          <span aria-hidden="true" className="flex shrink-0 items-center gap-0.5 text-[var(--color-text-tertiary)]">
-            {headerIcons.map((segment) => {
-              const Icon = segment.icon
-              return <Icon key={segment.key} size={14} strokeWidth={1.75} />
-            })}
-          </span>
           <span
             data-activity-summary=""
             className="min-w-0 flex-1 truncate text-[var(--color-text-secondary)] transition-colors group-hover/activity:text-[var(--color-text-primary)]"
@@ -306,7 +295,7 @@ export const ActivityGroup = memo(function ActivityGroup({
               role="img"
               aria-label={t('toolGroup.failedCount', { count: failedCount })}
               data-testid="activity-failed-mark"
-              className="inline-flex shrink-0 items-center text-[var(--color-error)]"
+              className="inline-flex shrink-0 items-center text-[var(--color-text-secondary)]"
             >
               <CircleX size={12} strokeWidth={2} aria-hidden="true" />
             </span>
@@ -317,7 +306,7 @@ export const ActivityGroup = memo(function ActivityGroup({
               {t('permission.awaitingApproval')}
             </span>
           ) : showsProgress ? (
-            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[12px] text-[var(--color-info)]">
+            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[12px] text-[var(--color-text-secondary)]">
               <LoaderCircle size={12} strokeWidth={2} className="animate-spin" aria-hidden="true" />
               {t('agentStatus.running')}
             </span>
@@ -336,6 +325,9 @@ export const ActivityGroup = memo(function ActivityGroup({
             Open, each row shows its own, so these exist only while folded. */}
         {collapsed ? <CollapsedRunImages toolCalls={toolCalls} resultMap={resultMap} /> : null}
 
+        {/* The plan stays in view even with the run folded (Claude-desktop style). */}
+        {latestPlan ? <TaskPlanCard todos={latestPlan} /> : null}
+
         {!collapsed && (
           <ToolTimeline className="mt-0.5">
             {steps.map((step) => step.kind === 'thinking' ? (
@@ -353,6 +345,18 @@ export const ActivityGroup = memo(function ActivityGroup({
     </div>
   )
 })
+
+/** The newest non-empty TodoWrite checklist among a run's steps. */
+function latestTodoPlan(steps: ReadonlyArray<{ kind: string; toolCall?: { toolName: string; input?: unknown } }>) {
+  for (let index = steps.length - 1; index >= 0; index -= 1) {
+    const step = steps[index]!
+    if (step.kind === 'tool' && step.toolCall?.toolName === 'TodoWrite') {
+      const todos = parseTodos((step.toolCall.input ?? {}) as Record<string, unknown>)
+      if (todos && todos.length > 0) return todos
+    }
+  }
+  return null
+}
 
 /** A thought on the rail: a small hollow stop, its row hung on the text column. */
 const TimelineThinking = memo(function TimelineThinking({ content, isActive }: { content: string; isActive: boolean }) {

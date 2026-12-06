@@ -17,7 +17,6 @@ import {
   Smartphone,
   SquareTerminal,
   UserRound,
-  UserRoundCog,
   X,
   type LucideIcon,
 } from 'lucide-react'
@@ -31,15 +30,13 @@ import { PermissionModeSelector } from '@/components/controls/PermissionModeSele
 import { SettingsGroup, SettingsPageHeader, SettingsRow, SettingsSection } from '@/components/settings/SettingsSection'
 import { StarAppearanceSection, StarGeneralSection, StarModelsSection, StarNetworkSection, StarPlanSection, StarProfileSection, StarShortcutsSection } from './StarSettingsSections'
 
-type SectionId = 'general' | 'advanced' | 'profile' | 'plan' | 'appearance' | 'shortcuts' | 'personal' | 'memory' | 'agents' | 'models' | 'assistant' | 'devices' | 'runtime' | 'data' | 'apps' | 'security' | 'about'
+type SectionId = 'general' | 'advanced' | 'profile' | 'plan' | 'appearance' | 'shortcuts' | 'memory' | 'agents' | 'models' | 'assistant' | 'devices' | 'runtime' | 'data' | 'apps' | 'security' | 'about'
 
 const pane = (load: () => Promise<Record<string, unknown>>, name: string) =>
   lazy(() => load().then(module => ({ default: module[name] as ComponentType<Record<string, unknown>> })))
 
 const Panes = {
   general: pane(() => import('@/pages/settings/GeneralSettings'), 'GeneralSettings'),
-  voice: pane(() => import('@/pages/settings/VoiceInputSettings'), 'VoiceInputSettings'),
-  pets: pane(() => import('@/features/pets/PetSettings'), 'PetSettings'),
   memory: pane(() => import('@/pages/MemorySettings'), 'MemorySettings'),
   agents: pane(() => import('@/components/settings/AgentManager'), 'AgentManager'),
   adapters: pane(() => import('@/pages/AdapterSettings'), 'AdapterSettings'),
@@ -69,7 +66,6 @@ const GROUPS: { label: string; items: { id: SectionId; label: string; icon: Luci
     { id: 'shortcuts', label: '快捷键', icon: Keyboard },
   ] },
   { label: '功能', items: [
-    { id: 'personal', label: '个性化', icon: UserRoundCog },
     { id: 'memory', label: '记忆与进化', icon: Brain },
     { id: 'agents', label: '智能体', icon: Bot },
     { id: 'models', label: '模型', icon: Server },
@@ -85,7 +81,6 @@ const GROUPS: { label: string; items: { id: SectionId; label: string; icon: Luci
 ]
 
 const SUBS: Partial<Record<SectionId, Sub[]>> = {
-  personal: [{ id: 'voice', label: '语音输入' }, { id: 'pets', label: '桌面宠物' }],
   // 远程控制 (IM bots + the phone page) left the sidebar for this tab.
   devices: [{ id: 'remote', label: '远程控制' }, { id: 'h5', label: '手机访问' }, { id: 'computer', label: '电脑操控' }],
   // The storage sections of the full settings page, without its theme,
@@ -106,9 +101,9 @@ const SINGLE: Partial<Record<SectionId, keyof typeof Panes>> = {
 
 /** Old settings tab ids (still used by callers) → section and sub-tab. */
 const FROM_TAB: Record<SettingsTab, [SectionId, (keyof typeof Panes)?]> = {
-  providers: ['models'], general: ['general'], voice: ['personal', 'voice'], h5Access: ['devices', 'h5'], adapters: ['assistant'],
+  providers: ['models'], general: ['general'], h5Access: ['devices', 'h5'], adapters: ['assistant'],
   terminal: ['runtime', 'terminal'], mcp: ['apps', 'mcp'], agents: ['agents'], skills: ['apps', 'skills'], memory: ['memory'],
-  plugins: ['apps', 'plugins'], pets: ['personal', 'pets'], computerUse: ['devices', 'computer'], activity: ['data', 'activity'],
+  plugins: ['apps', 'plugins'], computerUse: ['devices', 'computer'], activity: ['data', 'activity'],
   diagnostics: ['security', 'diagnostics'], about: ['about'],
 }
 

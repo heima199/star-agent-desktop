@@ -3,6 +3,7 @@ import { configureSessionCollaborationHost, getSessionCollaborationService } fro
 import { authenticateCollaborationCaller, collaborationToolAction } from './sessionCollaborationAuth.js'
 import { handleSessionCollaborationApi } from './api/sessionCollaboration.js'
 import { handleScheduledTaskToolsApi } from './api/scheduledTaskTools.js'
+import { handleAppBrowserToolsApi } from './api/appBrowserTools.js'
 /**
  * Claude Code Desktop App — HTTP + WebSocket Server
  *
@@ -344,6 +345,11 @@ export function startServer(port = PORT, host = HOST) {
           const caller = authenticateCollaborationCaller(req, (id, token) => conversationService.authorizeSdkConnection(id, token))
           if (!caller) return Response.json({ error: 'Invalid session credential' }, { status: 401 })
           return handleScheduledTaskToolsApi(req, caller)
+        }
+        if (url.pathname === '/api/app-browser-tools') {
+          const caller = authenticateCollaborationCaller(req, (id, token) => conversationService.authorizeSdkConnection(id, token))
+          if (!caller) return Response.json({ error: 'Invalid session credential' }, { status: 401 })
+          return handleAppBrowserToolsApi(req, caller)
         }
         const collaborationAction = collaborationToolAction(url.pathname)
         if (collaborationAction) {

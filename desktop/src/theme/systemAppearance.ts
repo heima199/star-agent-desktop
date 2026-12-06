@@ -37,7 +37,8 @@ export const FOLLOW_SYSTEM_THEME_STORAGE_KEY = 'cc-haha-follow-system-theme'
 export const LIGHT_THEME_STORAGE_KEY = 'cc-haha-light-theme'
 export const DARK_THEME_STORAGE_KEY = 'cc-haha-dark-theme'
 
-export const DEFAULT_THEME: ThemeMode = 'white'
+// 默认配色是新「深色」：左侧栏 #1F1F1F、右侧对话区 #191919。
+export const DEFAULT_THEME: ThemeMode = 'dark'
 export const DEFAULT_LIGHT_THEME: LightThemeMode = 'white'
 export const DEFAULT_DARK_THEME: DarkThemeMode = 'dark'
 
@@ -53,18 +54,20 @@ export const THEME_BACKGROUNDS: Record<ThemeMode, string> = {
   paper: '#FBF9F4',
   'warm-classic': '#F6F0E1',
   celadon: '#F5F8F5',
-  dark: '#121212',
+  dark: '#191919',
+  // 纯黑：侧栏与设置页同原深色，只有对话区是 #000000（globals.css 的 .session-chat-surface）。
+  black: '#121212',
   // Retired: stored values fold onto 深色, so this ground is never applied.
   // Kept equal to its globals.css block, which theme/globals.test.ts checks.
   'ink-blue': '#1A1D24',
 }
 
 /**
- * STAR ships two palettes: 浅色 (`white`) and 深色 (`dark`). The other four
- * keys stay valid so stored values from older builds still parse, and fold
- * onto the palette of their ground.
+ * STAR 提供三套配色：浅色 (`white`)、深色 (`dark`，默认) 与纯黑 (`black`)。
+ * 其余旧键仍可解析（老版本存下的值），按底色归到浅色或深色。
  */
-export function normalizeThemeMode(theme: ThemeMode): 'white' | 'dark' {
+export function normalizeThemeMode(theme: ThemeMode): 'white' | 'dark' | 'black' {
+  if (theme === 'black') return 'black'
   return isDarkTheme(theme) ? 'dark' : 'white'
 }
 
@@ -140,10 +143,9 @@ const THEME_KEYS: readonly string[] = [
 /**
  * Subscribe to appearance changes made by *another* window.
  *
- * The pet window, the trace windows and the main window each run the renderer
- * bootstrap with their own store instance over one shared localStorage. The
- * `storage` event only fires in the windows that did not perform the write,
- * which is exactly the set that needs to catch up.
+ * 共用同一份 localStorage 的每个窗口或标签页（例如同时打开的多个 H5 页面）都各自
+ * 跑一遍渲染进程启动流程、各有一份 store。`storage` 事件只在没有执行写入的那些
+ * 窗口里触发，而它们恰好就是需要追上最新值的那部分。
  */
 export function subscribeThemeStorageChanges(onChange: () => void): () => void {
   if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
@@ -186,16 +188,11 @@ export function readStoredDarkTheme(_storage: StorageLike | null = getStorage())
 }
 
 /**
- * Whether the switch is on. New installs default to following the system —
- * that is the whole point of the feature. Existing installs are detected by
- * the presence of a stored theme and keep their current fixed appearance, so
- * an update never silently repaints someone's app.
+ * Whether the switch is on. 只有明确打开过才跟随系统：新安装直接用默认的
+ * 「深色」配色（2026-12 起），已有安装保持它存下的固定外观。
  */
 export function readStoredFollowSystemTheme(storage: StorageLike | null = getStorage()): boolean {
-  const stored = safeRead(storage, FOLLOW_SYSTEM_THEME_STORAGE_KEY)
-  if (stored === '1') return true
-  if (stored === '0') return false
-  return safeRead(storage, THEME_STORAGE_KEY) === null
+  return safeRead(storage, FOLLOW_SYSTEM_THEME_STORAGE_KEY) === '1'
 }
 
 function safeRead(storage: StorageLike | null, key: string): string | null {

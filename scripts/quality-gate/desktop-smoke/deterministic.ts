@@ -1,3 +1,4 @@
+import { resolveAppDataDir } from '../../../src/utils/appDataDir.js'
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -88,7 +89,7 @@ export function buildDesktopUiSmokePrompt(projectDir: string) {
 }
 
 export function seedDesktopUiSmokeProvider(configDir: string) {
-  const ccHahaDir = join(configDir, 'cc-haha')
+  const ccHahaDir = resolveAppDataDir(configDir)
   mkdirSync(ccHahaDir, { recursive: true })
   writeFileSync(join(ccHahaDir, 'providers.json'), JSON.stringify({
     activeId: SMOKE_PROVIDER_ID,

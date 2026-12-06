@@ -5,6 +5,7 @@ import type { SessionListItem } from '../../types/session'
  * 顺序即渲染顺序。
  */
 export type SidebarTaskGroupId =
+  | 'pinned'
   | 'running'
   | 'today'
   | 'yesterday'
@@ -121,11 +122,18 @@ export function buildSidebarTaskGroups(
   sessions: SessionListItem[],
   runningSessionIds: ReadonlySet<string>,
   now: number,
+  /** 置顶的任务单独成一段放在最上面，不再在下面的分段里重复。 */
+  pinnedSessionIds: ReadonlySet<string> = new Set(),
 ): SidebarTaskGroup[] {
+  const pinned: SessionListItem[] = []
   const running: SessionListItem[] = []
   const buckets = new Map<SidebarTaskGroupId, SessionListItem[]>()
 
   for (const session of sessions) {
+    if (pinnedSessionIds.has(session.id)) {
+      pinned.push(session)
+      continue
+    }
     if (runningSessionIds.has(session.id)) {
       running.push(session)
       continue
@@ -140,6 +148,9 @@ export function buildSidebarTaskGroups(
     getSessionModifiedTime(b) - getSessionModifiedTime(a)
 
   const groups: SidebarTaskGroup[] = []
+  if (pinned.length > 0) {
+    groups.push({ id: 'pinned', sessions: [...pinned].sort(newestFirst) })
+  }
   if (running.length > 0) {
     groups.push({ id: 'running', sessions: [...running].sort(newestFirst) })
   }

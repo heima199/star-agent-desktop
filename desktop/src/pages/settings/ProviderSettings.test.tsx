@@ -269,7 +269,7 @@ describe('active sponsor providers', () => {
     expect(dialog.getByDisplayValue('claude-haiku-5-5')).toBeInTheDocument()
     expect(dialog.getByRole('button', { name: 'Fetch models' })).toBeDisabled()
     fireEvent.click(dialog.getByRole('button', { name: /Get API Key/ }))
-    expect(open).toHaveBeenCalledWith('https://modelflare.dev/sign-up?utm_source=github&utm_campaign=cchaha')
+    expect(open).toHaveBeenCalledWith('https://modelflare.dev/sign-up')
 
     fireEvent.change(dialog.getAllByPlaceholderText('sk-...')[0]!, { target: { value: 'fake-modelflare-key' } })
     fireEvent.click(dialog.getByRole('button', { name: 'Fetch models' }))

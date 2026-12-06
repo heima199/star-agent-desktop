@@ -349,7 +349,7 @@ describe('Content-only pages render without errors', () => {
     render(<ActiveSession />)
 
     const composer = screen.getByRole('textbox')
-    expect(composer).toHaveAttribute('data-placeholder', expect.stringMatching(/^Ask (?!Claude )\S+ to edit, debug or explain\.\.\.$/))
+    expect(composer).toHaveAttribute('data-placeholder', 'Hand over the next task…')
 
     resetPageStores()
   })
@@ -1346,8 +1346,9 @@ describe('AppShell layout renders chrome', () => {
     expect(container.querySelector('aside')).toBeInTheDocument()
     // Work mode, the default, names its entry for what it starts.
     expect(container.innerHTML).toContain('New task')
-    expect(container.innerHTML).toContain('Scheduled')
-    expect(container.innerHTML).toContain('Search chats')
+    // Claude-desktop layout: 搜索 is a nav entry; 定时任务 sits under 更多.
+    expect(container.innerHTML).toContain('搜索')
+    expect(container.innerHTML).toContain('更多')
     expect(container.innerHTML).toContain('Settings')
   })
 })

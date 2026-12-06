@@ -21,6 +21,7 @@ import { useCLITaskStore } from '../../stores/cliTaskStore'
 import { teamTaskWindowsForSnapshot, useTeamStore } from '../../stores/teamStore'
 import { StatusDot } from '@/components/ui/Badge'
 import { IconButton } from '@/components/ui/IconButton'
+import { openWorkspaceTarget } from '../../lib/workspace/openTarget'
 import { tabChipClass, tabChipLabelClass } from '@/components/ui/tabChip'
 import { useDismissable } from '@/hooks/useDismissable'
 import { useTranslation } from '../../i18n'
@@ -32,11 +33,9 @@ import { sessionTitleLabel } from '../../lib/sessionTitle'
 import { SessionAttentionMark } from './SessionAttentionMark'
 import { TabAttentionJump } from './TabAttentionJump'
 import { WindowControls, showWindowControls } from './WindowControls'
-import { MinimizeToPetButton } from './MinimizeToPetButton'
 import { OpenProjectMenu } from './OpenProjectMenu'
-import { IdeLaunchButton } from './IdeLaunchButton'
 import { StarShareButton } from '../star/share/StarShareButton'
-import { AppWindow, Bot, CalendarClock, ChevronLeft, ChevronRight, Globe, Link, Network, PanelLeft, PanelRight, Search, Settings, SquareTerminal, Store, X, type LucideIcon } from 'lucide-react'
+import { AppWindow, Bot, CalendarClock, ChevronLeft, ChevronRight, FolderClosed, Globe, SquareSplitVertical, Link, Network, PanelLeft, PanelRight, Search, Settings, SquareTerminal, Store, X, type LucideIcon } from 'lucide-react'
 import { WorkspaceLayoutControls } from './WorkspaceLayoutControls'
 import { useWorkspaceHeaderHost } from './WorkspaceHeaderContext'
 import { ActionDialog } from '@/components/ui/ActionDialog'
@@ -116,7 +115,15 @@ type PendingCloseRequest = {
   runningSessionIds: string[]
 }
 
-export function TabBar() {
+
+/**
+ * `showSessionTabs={false}` switches off the session tab strip (tabs, its scroll
+ * chevrons, the attention jump and the task-list button). The STAR shell does
+ * that (2026-12): sessions open from the sidebar, which the strip only repeated.
+ * The bar itself stays as the window's drag region and keeps share, the layout
+ * toggles and the window controls.
+ */
+export function TabBar({ showSessionTabs = true }: { showSessionTabs?: boolean } = {}) {
   const sidebarOpen = useUIStore((s) => s.sidebarOpen)
   const tabs = useTabStore((s) => s.tabs)
   const activeTabId = useTabStore((s) => s.activeTabId)
@@ -601,7 +608,7 @@ export function TabBar() {
     </>
   ) : null
 
-  const rightScrollControl = canScrollRight && (
+  const rightScrollControl = showSessionTabs && canScrollRight && (
         <button type="button" onClick={() => scroll('right')} aria-label={t('tabs.scrollRight')} aria-describedby={attentionOffscreen.right ? `${attentionHintId}-right` : undefined} title={attentionOffscreen.right ? t('sidebar.sessionNeedsAttention') : undefined} className="relative flex h-[52px] w-7 flex-shrink-0 items-center justify-center text-[var(--color-text-tertiary)] transition-colors hover:bg-[var(--color-sidebar-item-hover)] hover:text-[var(--color-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-border-focus)]">
           <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true" />
           {attentionHint('right')}
@@ -657,7 +664,7 @@ export function TabBar() {
       ) : null}
 
       <div data-testid="workspace-session-header" className={hasWorkspaceHeader ? 'flex min-w-0 flex-1 overflow-hidden' : 'contents'}>
-      {canScrollLeft && (
+      {showSessionTabs && canScrollLeft && (
         <button type="button" onClick={() => scroll('left')} aria-label={t('tabs.scrollLeft')} aria-describedby={attentionOffscreen.left ? `${attentionHintId}-left` : undefined} title={attentionOffscreen.left ? t('sidebar.sessionNeedsAttention') : undefined} className="relative flex h-[52px] w-7 flex-shrink-0 items-center justify-center text-[var(--color-text-tertiary)] transition-colors hover:bg-[var(--color-sidebar-item-hover)] hover:text-[var(--color-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-border-focus)]">
           <ChevronLeft size={16} strokeWidth={1.75} aria-hidden="true" />
           {attentionHint('left')}
@@ -677,7 +684,7 @@ export function TabBar() {
         className="tab-strip-scroll flex flex-1 items-center gap-0.5 overflow-x-hidden px-1"
         onDragOver={(e) => e.preventDefault()}
       >
-        {tabs.map((tab, index) => {
+        {showSessionTabs && tabs.map((tab, index) => {
           const displayTitle = tab.type === 'settings'
             ? t('settings.title')
             : tab.type === 'market' || tab.type === 'connectors' ? t('sidebar.extensions') : sessionTitleLabel(tab.title, t)
@@ -706,7 +713,7 @@ export function TabBar() {
       </div>
       {/* Electron does not clip app-region rectangles to overflow. Keep the
           no-drag rectangle outside scrolling/transformed content (#1370). */}
-      {isDesktopRuntime && (
+      {showSessionTabs && isDesktopRuntime && (
         <div
           data-testid="tab-bar-hit-region"
           aria-hidden="true"
@@ -759,21 +766,55 @@ export function TabBar() {
             className="flex h-[52px] min-w-0 flex-1"
           />
         ) : null}
-        {otherAttentionCount > 0 && (
+        {showSessionTabs && otherAttentionCount > 0 && (
           <TabAttentionJump
             count={otherAttentionCount}
             label={t('tabs.jumpToAttention', { count: otherAttentionCount })}
             onJump={jumpToAttention}
           />
         )}
-        {showActivityButton && activeTabId && (
+        {showSessionTabs && showActivityButton && activeTabId && (
           <SessionActivityButton sessionId={activeTabId} />
         )}
         {isActiveSessionTab && activeTabId ? <StarShareButton sessionId={activeTabId} /> : null}
-        {/* Always there (every mode, with or without a project): STAR Agent and the IDE are one product with two windows */}
-        {isDesktopRuntime && (isActiveSessionTab || isDraftHome) && (
-          <IdeLaunchButton path={openProjectPath ?? ''} />
-        )}
+        {/* Claude 桌面端布局：工作区工具放在标题栏。面板打开后它自己的标签条进了标题栏，
+            「+」菜单里就有这四项，这排按钮让位，免得把标签挤成一个图标。 */}
+        {isDesktopRuntime && isActiveSessionTab && activeTabId && !hasWorkspaceHeader ? (
+          <div data-testid="titlebar-workspace-tools" className="tab-bar-interactive flex items-center gap-0.5">
+            <IconButton
+              icon={<SquareTerminal size={16} strokeWidth={1.75} aria-hidden="true" />}
+              label={t('workspace.launcher.terminal')}
+              onClick={() => openWorkspaceTarget({ sessionId: activeTabId, target: { kind: 'terminal', cwd: openProjectPath ?? '' } })}
+              size="sm"
+              tone="muted"
+              surface="sidebar"
+            />
+            <IconButton
+              icon={<SquareSplitVertical size={16} strokeWidth={1.75} aria-hidden="true" />}
+              label={t('workspace.launcher.review')}
+              onClick={() => openWorkspaceTarget({ sessionId: activeTabId, target: { kind: 'review' } })}
+              size="sm"
+              tone="muted"
+              surface="sidebar"
+            />
+            <IconButton
+              icon={<Globe size={16} strokeWidth={1.75} aria-hidden="true" />}
+              label={t('workspace.launcher.browser')}
+              onClick={() => openWorkspaceTarget({ sessionId: activeTabId, target: { kind: 'browser' } })}
+              size="sm"
+              tone="muted"
+              surface="sidebar"
+            />
+            <IconButton
+              icon={<FolderClosed size={16} strokeWidth={1.75} aria-hidden="true" />}
+              label={t('workspace.launcher.files')}
+              onClick={() => openWorkspaceTarget({ sessionId: activeTabId, target: { kind: 'file', path: '' }, preview: true })}
+              size="sm"
+              tone="muted"
+              surface="sidebar"
+            />
+          </div>
+        ) : null}
         {isDesktopRuntime && isActiveSessionTab && !isWorkbenchOpen && (
           <OpenProjectMenu path={openProjectPath} />
         )}
@@ -808,7 +849,6 @@ export function TabBar() {
             tone="muted"
           />
         )}
-        {isDesktopRuntime ? <MinimizeToPetButton /> : null}
       </div>
 
       {isDesktopRuntime && (

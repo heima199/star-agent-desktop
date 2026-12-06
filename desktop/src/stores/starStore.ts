@@ -46,8 +46,8 @@ function readReplyTipsEnabled(): boolean {
 function readMode(): StarMode {
   try {
     const value = window.localStorage.getItem(MODE_STORAGE_KEY)
-    // The retired Chat mode (and anything unknown) lands on Work.
-    return value === 'code' || value === 'design' ? value : 'work'
+    // The retired Chat and Design modes (and anything unknown) land on Work.
+    return value === 'code' ? value : 'work'
   } catch {
     return 'work'
   }
@@ -56,6 +56,12 @@ function readMode(): StarMode {
 type StarState = {
   status: StarStatus | null
   quota: StarQuota | null
+  /**
+   * The service rejected the saved token (401) although the local session file
+   * still says signed in: plan and credits cannot be read until the user signs
+   * in again. Cleared by the next quota that loads, sign-in and sign-out.
+   */
+  sessionExpired: boolean
   catalog: StarCatalog | null
   tasks: StarMediaTask[]
   runningTasks: number
@@ -73,6 +79,10 @@ type StarState = {
   loginOpen: boolean
   upgradeOpen: false | 'plan' | 'credits'
   feedbackOpen: boolean
+  /** 签到面板（账户菜单「加油站」「成长计划」打开）。 */
+  checkinOpen: boolean
+  /** 邀请好友面板（账户菜单「去邀约」打开）。 */
+  inviteOpen: boolean
   statusError: string | null
   /** The extensions page should open on its STAR section (consumed once). */
   pendingStarSection: boolean
@@ -94,6 +104,10 @@ type StarState = {
   closeUpgrade: () => void
   openFeedback: () => void
   closeFeedback: () => void
+  openCheckin: () => void
+  closeCheckin: () => void
+  openInvite: () => void
+  closeInvite: () => void
   openStarPlugins: () => void
   consumeStarSection: () => boolean
   signedIn: (status: StarStatus) => void
@@ -103,6 +117,7 @@ type StarState = {
 export const useStarStore = create<StarState>((set, get) => ({
   status: null,
   quota: null,
+  sessionExpired: false,
   catalog: null,
   tasks: [],
   runningTasks: 0,
@@ -140,6 +155,8 @@ export const useStarStore = create<StarState>((set, get) => ({
   loginOpen: false,
   upgradeOpen: false,
   feedbackOpen: false,
+  checkinOpen: false,
+  inviteOpen: false,
   statusError: null,
   pendingStarSection: false,
 
@@ -156,14 +173,19 @@ export const useStarStore = create<StarState>((set, get) => ({
 
   refreshQuota: async () => {
     if (!get().status?.signedIn) {
-      set({ quota: null })
+      set({ quota: null, sessionExpired: false })
       return
     }
     try {
-      set({ quota: await starApi.quota() })
+      set({ quota: await starApi.quota(), sessionExpired: false })
     } catch (error) {
-      // A rejected token means the session expired on the service side.
-      if ((error as { status?: number })?.status === 401) void get().refreshStatus()
+      // A rejected token means the session expired on the service side. The
+      // local status still reads signed in, so say so instead of leaving the
+      // plan and credits blank.
+      if ((error as { status?: number })?.status === 401) {
+        set({ quota: null, sessionExpired: true })
+        void get().refreshStatus()
+      }
     }
   },
 
@@ -216,6 +238,10 @@ export const useStarStore = create<StarState>((set, get) => ({
   closeUpgrade: () => set({ upgradeOpen: false }),
   openFeedback: () => set({ feedbackOpen: true }),
   closeFeedback: () => set({ feedbackOpen: false }),
+  openCheckin: () => set({ checkinOpen: true }),
+  closeCheckin: () => set({ checkinOpen: false }),
+  openInvite: () => set({ inviteOpen: true }),
+  closeInvite: () => set({ inviteOpen: false }),
   openStarPlugins: () => {
     set({ pendingStarSection: true })
     useTabStore.getState().openTab(MARKET_TAB_ID, '插件', 'market')
@@ -227,14 +253,14 @@ export const useStarStore = create<StarState>((set, get) => ({
   },
 
   signedIn: (status) => {
-    set({ status, loginOpen: false })
+    set({ status, loginOpen: false, sessionExpired: false })
     void get().refreshQuota()
     void get().loadCatalog()
   },
 
   logout: async () => {
     const status = await starApi.logout()
-    set({ status, quota: null })
+    set({ status, quota: null, sessionExpired: false })
   },
 }))
 

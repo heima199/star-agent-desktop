@@ -1,5 +1,4 @@
 import { ApiError, api, getApiUrl, getAuthToken } from './client'
-import type { VoicePreferences } from './voice'
 
 export type SidebarProjectPreferences = {
   projectOrder: string[]
@@ -16,23 +15,15 @@ export type DesktopProfilePreferences = {
   avatarUpdatedAt: string | null
 }
 
-export type DesktopPetPreferences = {
-  enabled: boolean
-  selectedPetId: string
-  size: number
-  showTaskPanel: boolean
-  collapsed: boolean
-  motionEnabled: boolean
-  lastSessionId: string | null
-}
-
+/**
+ * 服务端返回的界面偏好。桌宠移除前写下的偏好文件（以及仍在维护它的服务端）还会带着
+ * `pet` 字段；语音输入移除前写下的文件还会带着 `voiceInput` 字段（服务端把它当未知字段
+ * 原样保留）。客户端不再声明也不再读取这两个字段，多出来的字段原样忽略。
+ */
 export type DesktopUiPreferences = {
   schemaVersion: number
   sidebar: SidebarProjectPreferences
   profile: DesktopProfilePreferences
-  pet: DesktopPetPreferences
-  /** Absent when talking to a server older than the voice input feature. */
-  voiceInput?: VoicePreferences
   projectDisplayNames: Record<string, string>
 }
 
@@ -40,15 +31,6 @@ export type DesktopUiPreferencesResponse = {
   preferences: DesktopUiPreferences
   exists: boolean
 }
-
-export type DesktopPetPreferencesResponse = {
-  exists: boolean
-  pet: DesktopPetPreferences
-}
-
-export type DesktopPetPreferencesUpdateResponse =
-  | { ok: true; preferences: DesktopUiPreferences }
-  | { ok: true; pet: DesktopPetPreferences }
 
 export type ProjectDisplayNameUpdateResponse = {
   ok: true
@@ -59,10 +41,6 @@ export type ProjectDisplayNameUpdateResponse = {
 export const desktopUiPreferencesApi = {
   getPreferences() {
     return api.get<DesktopUiPreferencesResponse>('/api/desktop-ui/preferences')
-  },
-
-  getPetPreferences() {
-    return api.get<DesktopPetPreferencesResponse>('/api/desktop-ui/preferences/pet')
   },
 
   updateSidebarPreferences(sidebar: SidebarProjectPreferences) {
@@ -83,13 +61,6 @@ export const desktopUiPreferencesApi = {
     return api.put<{ ok: true; preferences: DesktopUiPreferences }>(
       '/api/desktop-ui/preferences/profile',
       profile,
-    )
-  },
-
-  updatePetPreferences(pet: Partial<DesktopPetPreferences>) {
-    return api.put<DesktopPetPreferencesUpdateResponse>(
-      '/api/desktop-ui/preferences/pet',
-      pet,
     )
   },
 

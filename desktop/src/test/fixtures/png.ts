@@ -64,3 +64,21 @@ export const quadrantPng = () =>
     if (x < 32) return y < 32 ? [255, 0, 0, 255] : [0, 0, 255, 255]
     return y < 32 ? [0, 255, 0, 255] : [255, 255, 0, 255]
   })
+
+/**
+ * 用确定性伪随机像素填满的 PNG。噪声几乎压缩不了，文件大小约等于 width × height × 4 字节，
+ * 适合需要「体积真实」的图片附件去触发内存预算的测试，又不依赖某个产品素材文件。
+ */
+export const noisePng = (width: number, height: number, seed = 0x9e3779b9) => {
+  let state = seed >>> 0 || 1
+  const nextByte = () => {
+    // xorshift32：同一个 seed 每次生成完全相同的字节。
+    state ^= state << 13
+    state >>>= 0
+    state ^= state >>> 17
+    state ^= state << 5
+    state >>>= 0
+    return state & 0xff
+  }
+  return pngBytes(width, height, () => [nextByte(), nextByte(), nextByte(), nextByte()])
+}

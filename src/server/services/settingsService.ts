@@ -8,6 +8,7 @@
  * 合并策略：Object.assign({}, userSettings, projectSettings)
  */
 
+import { resolveAppDataDir } from '../../utils/appDataDir.js'
 import * as fs from 'fs/promises'
 import { randomBytes } from 'node:crypto'
 import * as path from 'path'
@@ -131,7 +132,7 @@ export class SettingsService {
   async getAgentTeamsEnabled(): Promise<boolean> {
     const user = await this.getUserSettings()
     if (typeof user.agentTeamsEnabled === 'boolean') return user.agentTeamsEnabled
-    const managed = await this.readJsonFile(path.join(this.getConfigDir(), 'cc-haha', 'settings.json'))
+    const managed = await this.readJsonFile(path.join(resolveAppDataDir(this.getConfigDir()), 'settings.json'))
     const inherited = await getProcessEnvWithTerminalShellEnvironment()
     const key = 'CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS'
     const legacyValue = normalizeJsonObject(managed.env)?.[key] ??

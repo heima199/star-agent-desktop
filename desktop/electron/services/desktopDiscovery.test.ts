@@ -23,11 +23,11 @@ afterEach(() => {
 describe('desktopDiscoveryFile', () => {
   it('lives next to the STAR session under CLAUDE_CONFIG_DIR', () => {
     expect(desktopDiscoveryFile({ CLAUDE_CONFIG_DIR: path.join('/data', 'cfg') }, '/home/me'))
-      .toBe(path.join('/data', 'cfg', 'cc-haha', 'star', 'desktop-app.json'))
+      .toBe(path.join('/data', 'cfg', 'star-agent', 'star', 'desktop-app.json'))
   })
 
   it('falls back to ~/.claude when CLAUDE_CONFIG_DIR is unset or blank', () => {
-    const expected = path.join('/home/me', '.claude', 'cc-haha', 'star', 'desktop-app.json')
+    const expected = path.join('/home/me', '.claude', 'star-agent', 'star', 'desktop-app.json')
     expect(desktopDiscoveryFile({}, '/home/me')).toBe(expected)
     expect(desktopDiscoveryFile({ CLAUDE_CONFIG_DIR: '  ' }, '/home/me')).toBe(expected)
   })
@@ -103,8 +103,8 @@ describe('writeDesktopDiscoveryFile', () => {
 
   it('reports instead of throwing when the folder cannot be created', () => {
     const root = tempRoot()
-    // A file where the cc-haha folder should be.
-    writeFileSync(path.join(root, 'cc-haha'), 'not a folder')
+    // A file where the app folder should be.
+    writeFileSync(path.join(root, 'star-agent'), 'not a folder')
 
     expect(writeDesktopDiscoveryFile(record(3), desktopDiscoveryFile({ CLAUDE_CONFIG_DIR: root }))).toMatch(/^E[A-Z]+$/)
   })

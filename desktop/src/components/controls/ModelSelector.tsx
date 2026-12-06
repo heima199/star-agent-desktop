@@ -1,7 +1,7 @@
 import { MODEL_SLOTS, type ModelSlot } from '@/lib/providerModelContext'
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowRight, Check, ChevronDown } from 'lucide-react'
+import { ArrowRight, Bot, Check, ChevronDown } from 'lucide-react'
 import {
   COMPOSER_MENU_ITEM,
   COMPOSER_MENU_ITEM_ACTIVE,
@@ -51,7 +51,9 @@ import {
 import { MobileBottomSheet } from '@/components/ui/MobileBottomSheet'
 import { SearchField } from '@/components/ui/SearchField'
 import { ReasoningEffortPopover } from './ReasoningEffortPopover'
-import { StarModelPanel } from './StarModelPanel'
+import { BrandMark, StarModelPanel } from './StarModelPanel'
+import { modelBrandLogo } from './modelBrandLogos'
+import { closestSupportedEffort, resolveStarModelEfforts } from './starModelReasoning'
 import { policyOffersProvider, useModelPolicy } from '../../lib/modelPolicy'
 import { useUIStore } from '../../stores/uiStore'
 import { SETTINGS_TAB_ID, useTabStore } from '../../stores/tabStore'
@@ -114,6 +116,13 @@ const DROPDOWN_MIN_HEIGHT = 180
 /** The STAR layout adds a brand column, so it needs the room of two lists. */
 const STAR_DROPDOWN_WIDTH = 680
 const STAR_DROPDOWN_MAX_HEIGHT = 520
+/**
+ * Room left above the STAR panel for the title and search field. The panel
+ * takes the rest as a FIXED height, so switching brands (2 models vs 11) never
+ * resizes the popup; both columns scroll inside it.
+ */
+const STAR_PANEL_HEADER_ALLOWANCE = 96
+const STAR_PANEL_MIN_HEIGHT = 120
 const PROVIDER_PRESET_DEFAULT_ENVS = new Map(
   BUNDLED_PROVIDER_PRESETS.map(preset => [preset.id, preset.defaultEnv ?? {}]),
 )
@@ -321,6 +330,22 @@ const STAR_PRESET_ID = 'star-saas'
 const EMPTY_STAR_MODELS: readonly StarChatModel[] = []
 const EMPTY_STAR_BRANDS: StarCatalog['brands'] = []
 
+/**
+ * A STAR row's reasoning levels. An explicit capability override on the
+ * provider wins (it is what the runtime enforces); otherwise the levels come
+ * from `resolveStarModelEfforts`, never the five-level generic fallback.
+ */
+function withStarModelEfforts(provider: SavedProvider, model: ModelInfo): ModelInfo {
+  if (getProviderModelCapabilityOverride(provider, model.id) !== undefined) return model
+  const { supportedReasoningEfforts, defaultReasoningEffort } = resolveStarModelEfforts(model.id)
+  const { defaultReasoningEffort: _generic, ...rest } = model
+  return {
+    ...rest,
+    supportedReasoningEfforts,
+    ...(defaultReasoningEffort ? { defaultReasoningEffort } : {}),
+  }
+}
+
 /** Slot rows first (named as the catalog names them), then every other STAR chat model. */
 function buildStarProviderModels(
   provider: SavedProvider,
@@ -339,7 +364,7 @@ function buildStarProviderModels(
     const price = model.credits ? ` · ${model.credits} 积分/次` : ''
     rows.push(buildProviderModelRow(provider, model.id, model.name, `${model.brandName}${price}`))
   }
-  return rows
+  return rows.map(model => withStarModelEfforts(provider, model))
 }
 
 function modelMatchesSearch(model: ModelInfo, query: string): boolean {
@@ -701,13 +726,28 @@ export const ModelSelector = forwardRef<ModelSelectorHandle, Props>(function Mod
       ? undefined
       : supportedRuntimeEfforts === undefined || supportedRuntimeEfforts.includes(requestedRuntimeEffort)
         ? requestedRuntimeEffort
-        : selectedRuntimeModel.defaultReasoningEffort ?? supportedRuntimeEfforts[0]
+        : closestSupportedEffort(requestedRuntimeEffort, supportedRuntimeEfforts)
     : undefined
   const runtimeEffortOptions = supportedRuntimeEfforts === undefined
     ? EFFORT_OPTIONS.filter((option) => option.value !== 'xhigh')
     : EFFORT_OPTIONS.filter((option) => supportedRuntimeEfforts.includes(option.value))
   const showEffortPill = canEditRuntimeEffort && !!selectedRuntimeEffort && runtimeEffortOptions.length > 0
   const showOpenAIFastMode = activeRuntimeSelection?.providerId === OPENAI_OFFICIAL_PROVIDER_ID && lockedProviderId === undefined
+
+  // The composer chip (toolbar + session runtime) shows the model's brand logo
+  // only; the full name stays in `title` and the accessible name. Other
+  // placements (fields, dialogs) keep the written name.
+  const showBrandOnly = appearance === 'toolbar' && canEditRuntimeEffort &&
+    !needsProviderConfiguration && selectedRuntimeModel !== null
+  const selectedStarEntry = selectedRuntimeModel && activeRuntimeSelection?.providerId === starProviderId && starProviderId !== null
+    ? starChatModels.find(model => model.id === selectedRuntimeModel.id)
+    : undefined
+  // The same brand icons as the STAR panel's left column; the first name that
+  // names a known brand wins, an unknown brand gets a generic mark.
+  const chipBrandName = showBrandOnly
+    ? [selectedStarEntry?.brandName, selectedStarEntry?.brandId, selectedRuntimeModel?.id, selectedRuntimeModel?.name, buttonProviderLabel]
+      .find(name => modelBrandLogo(name) !== null) ?? null
+    : null
 
   const navigateToProviderSettings = useCallback(() => {
     setOpen(false)
@@ -826,11 +866,14 @@ export const ModelSelector = forwardRef<ModelSelectorHandle, Props>(function Mod
   }
 
   // The STAR relay bills per call at the model's price; effort does not change it.
-  const starEffortCredits = activeRuntimeSelection && activeRuntimeSelection.providerId === starProviderId
-    ? starChatModels.find(model => model.id === activeRuntimeSelection.modelId)?.credits
+  const starEffortModel = activeRuntimeSelection && activeRuntimeSelection.providerId === starProviderId
+    ? starChatModels.find(model => model.id === activeRuntimeSelection.modelId)
     : undefined
+  const starEffortCredits = starEffortModel?.credits
+  // 后台「每次消耗次数」：大于 1 时说清这个模型一次对话按几次扣。
+  const starEffortUnits = starEffortModel?.consumeUnits
   const starEffortFootnote = activeRuntimeSelection && activeRuntimeSelection.providerId === starProviderId && starProviderId !== null
-    ? `STAR 按调用次数计费${starEffortCredits ? `，每次 ${starEffortCredits} 积分` : ''}；强度越高思考越深入、回答越慢，单价不变`
+    ? `STAR 按调用次数计费${starEffortUnits && starEffortUnits > 1 ? `，此模型每次计 ${starEffortUnits} 次` : ''}${starEffortCredits ? `，每次 ${starEffortCredits} 积分` : ''}；强度越高思考越深入、回答越慢，单价不变`
     : undefined
 
   const handleRuntimeEffortSelect = (level: ReasoningEffortLevel) => {
@@ -876,12 +919,10 @@ export const ModelSelector = forwardRef<ModelSelectorHandle, Props>(function Mod
     const nextEffort = supportedEfforts === undefined
       ? explicitEffort ?? effortLevel
       : supportedEfforts.length
+        // A stored level this model does not offer moves to the nearest
+        // level it does offer (max → xhigh), not to the model's default.
         ? supportedProviderEffort
-          ?? (explicitEffort && supportedEfforts.includes(explicitEffort)
-          ? explicitEffort
-          : supportedEfforts.includes(effortLevel)
-            ? effortLevel
-            : model.defaultReasoningEffort ?? supportedEfforts[0])
+          ?? closestSupportedEffort(explicitEffort ?? effortLevel, supportedEfforts)
         : undefined
     handleRuntimeSelect({
       providerId: choice.providerId,
@@ -927,7 +968,7 @@ export const ModelSelector = forwardRef<ModelSelectorHandle, Props>(function Mod
         query={normalizedSearchQuery}
         isSelected={(providerId, modelId) => activeRuntimeSelection?.providerId === providerId && activeRuntimeSelection.modelId === modelId}
         onPick={pickRuntimeModel}
-        maxHeight={Math.max(200, (dropdownPosition?.maxHeight ?? STAR_DROPDOWN_MAX_HEIGHT) - 96)}
+        height={Math.max(STAR_PANEL_MIN_HEIGHT, (dropdownPosition?.maxHeight ?? STAR_DROPDOWN_MAX_HEIGHT) - STAR_PANEL_HEADER_ALLOWANCE)}
       />
     </>
   ) : (
@@ -1122,12 +1163,20 @@ export const ModelSelector = forwardRef<ModelSelectorHandle, Props>(function Mod
           className={`flex min-w-0 items-center gap-1.5 text-xs text-[var(--color-text-secondary)] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--color-border-focus)] disabled:cursor-not-allowed ${
             appearance === 'field'
               ? 'h-full w-full rounded-[var(--radius-md)] px-3 text-left'
-              : `rounded-l-[var(--radius-sm)] focus-visible:rounded-[var(--radius-sm)] pl-2 ${fluid ? 'flex-1' : ''} ${compact ? 'max-w-[112px]' : 'max-w-[220px]'} ${showEffortPill ? 'pr-1' : 'rounded-r-[var(--radius-sm)] pr-1.5'}`
+              : `rounded-l-[var(--radius-sm)] focus-visible:rounded-[var(--radius-sm)] pl-2 ${fluid ? 'flex-1' : ''} ${showBrandOnly ? '' : compact ? 'max-w-[112px]' : 'max-w-[220px]'} ${showEffortPill ? 'pr-1' : 'rounded-r-[var(--radius-sm)] pr-1.5'}`
           }`}
         >
-          <span className={`${appearance === 'field' ? 'text-[13px]' : 'text-xs'} min-w-0 flex-1 truncate text-[var(--color-text-primary)]`}>
-            {buttonModelLabel}
-          </span>
+          {showBrandOnly ? (
+            <span data-testid="model-selector-brand" data-brand={chipBrandName ?? 'generic'} className="flex flex-shrink-0 items-center text-[var(--color-text-primary)]">
+              {chipBrandName
+                ? <BrandMark name={chipBrandName} size={16} />
+                : <Bot aria-hidden="true" size={16} strokeWidth={1.75} />}
+            </span>
+          ) : (
+            <span className={`${appearance === 'field' ? 'text-[13px]' : 'text-xs'} min-w-0 flex-1 truncate text-[var(--color-text-primary)]`}>
+              {buttonModelLabel}
+            </span>
+          )}
           {!canEditRuntimeEffort && !compact && buttonProviderLabel && (
             <span className="max-w-[108px] flex-shrink-0 truncate text-[11px] text-[var(--color-text-tertiary)]">
               {buttonProviderLabel}
@@ -1174,6 +1223,8 @@ export const ModelSelector = forwardRef<ModelSelectorHandle, Props>(function Mod
           labels={effortLabels}
           ariaLabel={t('model.effort')}
           footnote={starEffortFootnote}
+          recommended={selectedRuntimeModel?.defaultReasoningEffort
+            ?? (runtimeEffortOptions.some((option) => option.value === 'medium') ? 'medium' : undefined)}
           onChange={handleRuntimeEffortSelect}
           {...(showOpenAIFastMode ? {
             fastMode: activeRuntimeSelection?.openAIFastMode === true,

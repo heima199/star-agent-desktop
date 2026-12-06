@@ -1,3 +1,4 @@
+import { resolveAppDataDir } from '../../../src/utils/appDataDir'
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
@@ -18,10 +19,10 @@ export type DesktopDiscoveryRecord = {
   updatedAt: number
 }
 
-/** `<CLAUDE_CONFIG_DIR or ~/.claude>/cc-haha/star/desktop-app.json`, next to the STAR session. */
+/** `<CLAUDE_CONFIG_DIR or ~/.claude>/star-agent/star/desktop-app.json`, next to the STAR session. */
 export function desktopDiscoveryFile(env: NodeJS.ProcessEnv = process.env, homeDir: string = homedir()): string {
   const configDir = env.CLAUDE_CONFIG_DIR?.trim() || path.join(homeDir, '.claude')
-  return path.join(configDir, 'cc-haha', 'star', 'desktop-app.json')
+  return path.join(resolveAppDataDir(configDir), 'star', 'desktop-app.json')
 }
 
 /** Debug switches whose value may follow as the next argument (`--remote-debugging-port 9352`). */

@@ -19,15 +19,14 @@ const desktopRoot = existsSync(path.resolve(process.cwd(), 'electron', 'main.ts'
 const mainSource = readFileSync(path.join(desktopRoot, 'electron', 'main.ts'), 'utf8')
 const previewServiceSource = mainSource.slice(
   mainSource.indexOf('function getPreviewService()'),
-  mainSource.indexOf('function getPetWindowController()'),
+  mainSource.indexOf('function workspaceBrowserDownloadsDir()'),
 )
 const mainWindowSource = mainSource.slice(
   mainSource.indexOf('async function createMainWindow()'),
   mainSource.indexOf('if (!acquireSingleInstanceLock'),
 )
-// The workspace browser is the app's *second* host for arbitrary remote pages,
-// and it sits after the pet controller, so neither slice above covers it. It
-// needs its own, or the boundary it relies on could be undone silently.
+// 工作区浏览器是应用里第二个承载任意远程页面的宿主，位于预览服务之后，
+// 上面两个切片都覆盖不到它。它需要自己的切片，否则它依赖的边界可能被悄悄撤掉。
 const workspaceBrowserServiceSource = mainSource.slice(
   mainSource.indexOf('function getWorkspaceBrowserService()'),
   mainSource.indexOf('function registerIpcHandlers('),
@@ -39,12 +38,11 @@ describe('Electron preview security boundary', () => {
     expect(mainSource).toContain('senderWindow !== mainWindow || event.senderFrame !== event.sender.mainFrame')
   })
 
-  it('does not give the pet preload the desktop master access token', () => {
-    const petPreloadSource = readFileSync(path.join(desktopRoot, 'electron', 'pet-preload.ts'), 'utf8')
-
-    expect(petPreloadSource).toContain('runtimeGetPetAccessToken')
-    expect(petPreloadSource).not.toContain('runtimeGetLocalAccessToken')
-    expect(mainSource).toContain('resolvePetServerAccess')
+  it('keeps no desktop pet window or pet access token in the host', () => {
+    // 桌宠已移除：不能再有第二个透明窗口拿着单独的宠物令牌访问本地服务，
+    // 也不能再打包宠物窗口的 preload。
+    expect(existsSync(path.join(desktopRoot, 'electron', 'pet-preload.ts'))).toBe(false)
+    expect(mainSource).not.toMatch(/\bpets?\b|pet-preload|petWindow|PetAccessToken/i)
   })
 
   it('uses a fresh in-memory session partition for every remote preview', () => {
@@ -97,9 +95,8 @@ describe('Electron preview security boundary', () => {
   })
 
   it('lets only the main window host workspace browser pages', () => {
-    // The service keeps one parent window. Trace and pet windows load the same
-    // preload, so without this a secondary window could adopt every page and
-    // strand it as an unremovable child of the main window.
+    // 服务只保留一个父窗口。任何加载同一 preload 的其他窗口若绕过这道检查，
+    // 就能接管所有页面，把它们变成主窗口无法移除的子页面。
     const createHandler = mainSource.slice(
       mainSource.indexOf('ELECTRON_IPC_CHANNELS.workspaceBrowserCreate'),
       mainSource.indexOf('ELECTRON_IPC_CHANNELS.workspaceBrowserNavigate'),
@@ -155,9 +152,8 @@ describe('Electron preview security boundary', () => {
   })
 
   it('lets only the main window host workspace browser pages', () => {
-    // The service keeps one parent window. Trace and pet windows load the same
-    // preload, so without this a secondary window could adopt every page and
-    // strand it as an unremovable child of the main window.
+    // 服务只保留一个父窗口。任何加载同一 preload 的其他窗口若绕过这道检查，
+    // 就能接管所有页面，把它们变成主窗口无法移除的子页面。
     const createHandler = mainSource.slice(
       mainSource.indexOf('ELECTRON_IPC_CHANNELS.workspaceBrowserCreate'),
       mainSource.indexOf('ELECTRON_IPC_CHANNELS.workspaceBrowserNavigate'),

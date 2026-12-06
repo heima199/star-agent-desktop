@@ -21,6 +21,7 @@ import { useMessageActionMenu } from './useMessageActionMenu'
 import type { UserMessageEditDraft } from './userMessageEdit'
 import { MarkdownRenderer } from '../markdown/MarkdownRenderer'
 import type { PreviewLinkTarget } from '@/lib/previewLinkRouter'
+import { slashCommandLabel } from '@/lib/slashCommandLabels'
 
 /**
  * Edit-and-resend for one prompt. The draft lives with the caller, not in this
@@ -138,9 +139,9 @@ export const UserMessage = memo(function UserMessage({
     if (segment.type === 'text') return renderText(segment.text, index)
     if (segment.type === 'command') {
       return (
-        <span key={index} data-user-message-pill="command" className="composer-mention composer-mention--command composer-mention--static">
+        <span key={index} data-user-message-pill="command" title={`/${segment.name.replace(/^\//, '')}`} className="composer-mention composer-mention--command composer-mention--static">
           <SquareSlash size={14} strokeWidth={1.75} aria-hidden="true" className="composer-mention-icon" />
-          {segment.name}
+          {slashCommandLabel(segment.name) ?? segment.name}
         </span>
       )
     }
@@ -283,7 +284,7 @@ export const UserMessage = memo(function UserMessage({
           {hasText && (
             <div
               data-message-body="user"
-              className="min-w-0 max-w-full rounded-[var(--radius-lg)] bg-[var(--color-surface-user-msg)] px-3.5 py-2.5 chat-reading-text text-[var(--color-text-primary)] whitespace-pre-wrap break-words"
+              className="min-w-0 max-w-full rounded-[var(--radius-xl)] bg-[var(--color-surface-user-msg)] px-3.5 py-2.5 chat-reading-text text-[var(--color-text-primary)] whitespace-pre-wrap break-words"
               style={{
                 overflowWrap: 'anywhere',
                 wordBreak: 'break-word',

@@ -2,7 +2,7 @@
  * STAR account: sign-in, profile / plan / credits, relay key and the managed
  * provider record that routes chat through the account.
  *
- * Chat stays on cc-haha's normal provider path: the account becomes one saved
+ * Chat stays on the desktop's normal provider path: the account becomes one saved
  * provider (`presetId: star-saas`, OpenAI chat format) pointing at the relay
  * `{base}/api/v1` with the user's relay key. Session start, permissions, tool
  * rendering and reconnects are untouched.
@@ -45,7 +45,11 @@ export type StarQuota = {
   expiresAt: number | null
   normal?: { quota: number; used: number; period?: string; resetAt?: string }
   premium?: { quota: number; used: number; period?: string; resetAt?: string }
-  checkin?: { checked: boolean; times: number; credits: number }
+  /**
+   * 桌面端签到（GET /desktop/checkin）：checked 今天领过没有，times 连签天数，
+   * credits 下一次签到能领的积分（没领时指今天，领过指明天），enabled 运营是否开着签到。
+   */
+  checkin?: { checked: boolean; times: number; credits: number; enabled: boolean }
 }
 
 export type StarStatus = {
@@ -173,7 +177,7 @@ export async function ensureStarRelayKey(options: { force?: boolean } = {}): Pro
   if (session.relayKey && !options.force) return session.relayKey
   const payload = await starRequest<Record<string, unknown>>('POST', '/user-api-keys/ensure', {
     token: session.token,
-    body: { name: STAR_RELAY_KEY_NAME, remark: 'cc-haha desktop chat' },
+    body: { name: STAR_RELAY_KEY_NAME, remark: '桌面端对话' },
     timeoutMs: 20_000,
   })
   const key = String(payload?.token ?? payload?.key ?? '').trim()
@@ -305,17 +309,41 @@ function usage(raw: unknown): StarQuota['normal'] {
   }
 }
 
+/**
+ * 桌面端签到状态 → 账户菜单、签到横幅与签到面板用的形状；不是这个形状就当没有。
+ *
+ * 领取走 POST /desktop/checkin（checkin_logs，按连签天数发积分），状态也必须读同一套的
+ * GET /desktop/checkin。/subscription/quota 自带的 checkin 是网页版另一套签到
+ *（credit_logs 的 daily_checkin，times 是赠送的对话次数，不是连签天数）：拿它当状态，
+ * 桌面端领过以后面板仍是「今天还没签到、已连签 0 天」，再点只会得到「今天已经签到过了」。
+ */
+export function desktopCheckinView(raw: unknown): StarQuota['checkin'] {
+  if (!raw || typeof raw !== 'object') return undefined
+  const record = raw as Record<string, unknown>
+  if (typeof record.claimedToday !== 'boolean') return undefined
+  return {
+    checked: record.claimedToday,
+    times: Math.max(0, Math.round(num(record.streak) ?? 0)),
+    credits: Math.max(0, Math.round(num(record.nextTokens) ?? 0)),
+    enabled: record.enabled !== false,
+  }
+}
+
 export async function getStarQuota(): Promise<StarQuota> {
   const session = readStarSession()
   if (!session) throw new StarApiError('请先登录 STAR 账号', 401, 'STAR_SIGNED_OUT')
-  const raw = await starRequest<Record<string, unknown>>('GET', '/subscription/quota', { token: session.token, timeoutMs: 15_000 })
+  const [raw, checkinStatus] = await Promise.all([
+    starRequest<Record<string, unknown>>('GET', '/subscription/quota', { token: session.token, timeoutMs: 15_000 }),
+    // 签到状态读不到不该拖垮整份额度：缺了它面板照样能签，领取结果会把状态补上。
+    starRequest<unknown>('GET', '/desktop/checkin', { token: session.token, timeoutMs: 15_000 }).catch(() => null),
+  ])
   const plan = raw?.plan && typeof raw.plan === 'object' ? raw.plan as Record<string, unknown> : {}
   const credits = raw?.credits && typeof raw.credits === 'object' ? raw.credits as Record<string, unknown> : { remaining: raw?.credits }
   const name = String(plan.name ?? plan.planName ?? plan.title ?? '').trim()
   // An active subscription means a paid plan; without one, only the name can tell.
   const subscribed = Boolean(raw?.subscription && typeof raw.subscription === 'object')
   const free = !subscribed && (!name || /体验|免费|free|trial/i.test(name))
-  const checkin = raw?.checkin && typeof raw.checkin === 'object' ? raw.checkin as Record<string, unknown> : null
+  const checkin = desktopCheckinView(checkinStatus)
   return {
     planName: name || '体验版',
     planTier: free ? 'free' : 'paid',
@@ -323,9 +351,7 @@ export async function getStarQuota(): Promise<StarQuota> {
     expiresAt: parseExpire(subscribed ? raw.subscription as Record<string, unknown> : plan),
     ...(usage(raw?.normalModel) ? { normal: usage(raw?.normalModel) } : {}),
     ...(usage(raw?.premiumModel) ? { premium: usage(raw?.premiumModel) } : {}),
-    ...(checkin
-      ? { checkin: { checked: Boolean(checkin.checked), times: num(checkin.times) ?? 0, credits: num(checkin.credits) ?? 0 } }
-      : {}),
+    ...(checkin ? { checkin } : {}),
   }
 }
 
@@ -381,7 +407,7 @@ export async function starFeedback(input: { category?: string; message: string; 
   const category = ['bug', 'feature', 'other'].includes(String(input.category)) ? input.category : 'other'
   return starRequest('POST', '/desktop/feedback', {
     token: session?.token,
-    body: { category, message, contact: input.contact?.trim() ?? '', appVersion: input.appVersion?.trim() || 'cc-haha' },
+    body: { category, message, contact: input.contact?.trim() ?? '', appVersion: input.appVersion?.trim() || 'unknown' },
   })
 }
 

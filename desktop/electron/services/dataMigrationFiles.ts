@@ -1,3 +1,4 @@
+import { APP_DATA_DIR_NAME, LEGACY_APP_DATA_DIR_NAME } from '../../../src/utils/appDataDir'
 import { createHash } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
 import { Transform } from 'node:stream'
@@ -16,12 +17,16 @@ export type MigrationFile = {
   digest?: string
 }
 
+const APP_DATA_DIR_NAMES = [APP_DATA_DIR_NAME, LEGACY_APP_DATA_DIR_NAME]
+
 const indexes = new Set(['index-v1.sqlite', 'trace-index-v1.sqlite', 'search-index-v1.sqlite', 'scheduled-runs-v1.sqlite'])
 
 export function skipMigrationEntry(relative: string): boolean {
   const normalized = relative.split(path.sep).join('/')
-  if (normalized.startsWith('cc-haha/db/')) {
-    const name = normalized.slice('cc-haha/db/'.length)
+  // The app folder is star-agent; cc-haha is what older builds called it (src/utils/appDataDir.ts).
+  const indexDir = APP_DATA_DIR_NAMES.map(name => `${name}/db/`).find(prefix => normalized.startsWith(prefix))
+  if (indexDir) {
+    const name = normalized.slice(indexDir.length)
     if (indexes.has(name.replace(/-(wal|shm|journal)$/, ''))) return true
   }
   if (normalized === '.runtime/venv' || normalized.startsWith('.runtime/venv/')) return true

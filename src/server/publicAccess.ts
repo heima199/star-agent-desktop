@@ -1,3 +1,4 @@
+import { resolveAppDataDir } from '../utils/appDataDir.js'
 import { createHash, randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs'
 import os from 'node:os'
@@ -122,7 +123,7 @@ export class PublicAccessServer {
 
   constructor(private deps: Dependencies) {
     this.now = deps.now ?? Date.now
-    this.storePath = deps.storePath ?? path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'cc-haha', 'public-access-devices.json')
+    this.storePath = deps.storePath ?? path.join(resolveAppDataDir(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')), 'public-access-devices.json')
   }
 
   private load() {

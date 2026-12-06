@@ -91,7 +91,7 @@ describe('getStarPlaza keeps lists', () => {
     requests = []
     answer = () => Response.json(works('w', 30))
     forgetPlazaListsInMemory()
-    fs.rmSync(path.join(configDir, 'cc-haha'), { recursive: true, force: true })
+    fs.rmSync(path.join(configDir, 'star-agent'), { recursive: true, force: true })
   })
 
   it('serves every page from one download, the first page again included', async () => {
@@ -149,7 +149,7 @@ describe('getStarPlaza keeps lists', () => {
     expect(ids(await getStarPlaza({ category: 'skill', page: 2, pageSize: 12 }))[0]).toBe('s-12')
     expect(ids(await getStarPlaza({ category: 'skill', page: 1, pageSize: 12 }))[0]).toBe('s-0')
     expect(requests).toHaveLength(3)
-    expect(fs.existsSync(path.join(configDir, 'cc-haha', 'star', 'plaza'))).toBe(false)
+    expect(fs.existsSync(path.join(configDir, 'star-agent', 'star', 'plaza'))).toBe(false)
   })
 })
 

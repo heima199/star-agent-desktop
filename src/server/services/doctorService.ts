@@ -1,3 +1,4 @@
+import { resolveAppDataDir } from '../../utils/appDataDir.js'
 import * as fs from 'node:fs/promises'
 import * as os from 'node:os'
 import * as path from 'node:path'
@@ -171,13 +172,13 @@ export class DoctorService {
         'cc-haha-providers',
         'Managed providers',
         'user',
-        path.join(this.configDir, 'cc-haha', 'providers.json'),
+        path.join(resolveAppDataDir(this.configDir), 'providers.json'),
       ),
       this.jsonTarget(
         'cc-haha-settings',
         'Managed provider settings',
         'user',
-        path.join(this.configDir, 'cc-haha', 'settings.json'),
+        path.join(resolveAppDataDir(this.configDir), 'settings.json'),
       ),
       this.jsonTarget('adapters', 'Adapters config', 'user', path.join(this.configDir, 'adapters.json')),
       this.jsonTarget(
@@ -207,24 +208,24 @@ export class DoctorService {
         path.join(this.configDir, 'cowork_plugins'),
       ),
       this.jsonTarget('user-mcp', 'User MCP config', 'user', this.getUserMcpConfigPath()),
-      this.jsonTarget('oauth', 'OAuth tokens', 'user', path.join(this.configDir, 'cc-haha', 'oauth.json')),
+      this.jsonTarget('oauth', 'OAuth tokens', 'user', path.join(resolveAppDataDir(this.configDir), 'oauth.json')),
       this.jsonTarget(
         'openai-oauth',
         'OpenAI OAuth tokens',
         'user',
-        path.join(this.configDir, 'cc-haha', 'openai-oauth.json'),
+        path.join(resolveAppDataDir(this.configDir), 'openai-oauth.json'),
       ),
       this.jsonTarget(
         'grok-oauth',
         'Grok OAuth tokens',
         'user',
-        path.join(this.configDir, 'cc-haha', 'grok-oauth.json'),
+        path.join(resolveAppDataDir(this.configDir), 'grok-oauth.json'),
       ),
       this.jsonTarget(
         'deepseek-oauth',
         'DeepSeek account token',
         'user',
-        path.join(this.configDir, 'cc-haha', 'deepseek-oauth.json'),
+        path.join(resolveAppDataDir(this.configDir), 'deepseek-oauth.json'),
       ),
     ]
 

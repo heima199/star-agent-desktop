@@ -106,7 +106,9 @@ describe('ToolCallBlock · timeline row', () => {
     openRow(container)
     const terminal = container.querySelector<HTMLElement>('[data-terminal-chrome]')!
     expect(within(terminal).getByText(t('tool.exitCode', { code: 128 }))).toBeTruthy()
-    expect(terminal.querySelector('[data-shell-exit]')?.className).toContain('--color-error-container')
+    // Failures stay a plain neutral pill, never a red error badge.
+    expect(terminal.querySelector('[data-shell-exit]')?.className).toContain('--color-surface-container')
+    expect(terminal.querySelector('[data-shell-exit]')?.className).not.toContain('--color-error')
     expect(terminal.textContent).toContain('420ms')
     expect(terminal.textContent).toContain('git show HEAD --no-stat')
     // A light theme gets a sunken code ground, never the old black slab.
@@ -124,16 +126,17 @@ describe('ToolCallBlock · timeline row', () => {
       />,
     )
     openRow(container)
-    expect(screen.getByText(t('tool.exitCode', { code: 0 })).className).toContain('--color-success-container')
+    expect(screen.getByText(t('tool.exitCode', { code: 0 })).className).toContain('--color-surface-container')
   })
 
-  it('colours the node by state: running blue, waiting amber, failed red', () => {
+  it('keeps running and failed nodes neutral; only waiting is amber', () => {
     const { container, rerender } = render(
       <ToolCallBlock chrome="row" toolName="Bash" input={{ command: 'sleep 1' }} running />,
     )
     const node = () => container.querySelector<HTMLElement>('[data-tool-node]')!
     expect(node().getAttribute('data-tool-node')).toBe('running')
-    expect(node().className).toContain('--color-info')
+    expect(node().className).toContain('border-transparent')
+    expect(node().className).not.toContain('--color-info')
 
     rerender(<ToolCallBlock chrome="row" toolName="Bash" input={{ command: 'sleep 1' }} awaitingApproval />)
     expect(node().getAttribute('data-tool-node')).toBe('waiting')
@@ -142,6 +145,7 @@ describe('ToolCallBlock · timeline row', () => {
 
     rerender(<ToolCallBlock chrome="row" toolName="Bash" input={{ command: 'sleep 1' }} result={{ content: 'boom', isError: true }} />)
     expect(node().getAttribute('data-tool-node')).toBe('error')
-    expect(node().className).toContain('--color-error-container')
+    expect(node().className).toContain('border-transparent')
+    expect(node().className).not.toContain('--color-error')
   })
 })

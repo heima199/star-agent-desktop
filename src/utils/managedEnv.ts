@@ -1,3 +1,4 @@
+import { resolveAppDataDir } from './appDataDir.js'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isRemoteManagedSettingsEligible } from '../services/remoteManagedSettings/syncCache.js'
@@ -127,7 +128,7 @@ function filterSettingsEnv(
 }
 
 /**
- * Read env vars from ~/.claude/cc-haha/settings.json (Haha-specific provider
+ * Read env vars from ~/.claude/star-agent/settings.json (Haha-specific provider
  * config). This file is written by ProviderService.syncToSettings() and
  * contains ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN, model defaults, etc.
  * Returns an empty object if the file doesn't exist or is invalid.
@@ -140,7 +141,7 @@ function getCcHahaSettingsEnv(): Record<string, string> {
       ? ensureStandaloneProviderProxy()
       : undefined
   try {
-    const ccHahaSettings = join(configDir, 'cc-haha', 'settings.json')
+    const ccHahaSettings = join(resolveAppDataDir(configDir), 'settings.json')
     const raw = readFileSync(ccHahaSettings, 'utf-8')
     const parsed = JSON.parse(raw) as { env?: Record<string, string> }
     const settingsEnv = normalizeLegacyDeepSeekManagedEnv(parsed.env ?? {}).env
@@ -208,7 +209,7 @@ export function applySafeConfigEnvironmentVariables(): void {
     )
   }
 
-  // cc-haha provider isolation: apply env from ~/.claude/cc-haha/settings.json
+  // cc-haha provider isolation: apply env from ~/.claude/star-agent/settings.json
   // AFTER userSettings so Haha-specific provider config takes priority over
   // the original Claude Code's settings. This prevents Haha from polluting
   // ~/.claude/settings.json while still allowing it to override provider vars.

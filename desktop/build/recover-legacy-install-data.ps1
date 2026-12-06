@@ -302,7 +302,7 @@ function Test-LegacyPortableData {
       return $true
     }
   }
-  foreach ($childDir in @('Cache', 'EBWebView', 'projects', 'skills', 'plugins', 'cowork_plugins', 'cc-haha')) {
+  foreach ($childDir in @('Cache', 'EBWebView', 'projects', 'skills', 'plugins', 'cowork_plugins', 'star-agent', 'cc-haha')) {
     if (Test-Path -LiteralPath (Join-Path $Dir $childDir) -PathType Container) {
       return $true
     }

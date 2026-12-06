@@ -81,9 +81,9 @@ describe('titleService', () => {
 
     try {
       const providerId = 'zhipu-test'
-      await fs.mkdir(path.join(tmpDir, 'cc-haha'), { recursive: true })
+      await fs.mkdir(path.join(tmpDir, 'star-agent'), { recursive: true })
       await fs.writeFile(
-        path.join(tmpDir, 'cc-haha', 'providers.json'),
+        path.join(tmpDir, 'star-agent', 'providers.json'),
         JSON.stringify({
           activeId: providerId,
           providers: [
@@ -131,9 +131,9 @@ describe('titleService', () => {
 
     try {
       const providerId = 'fallback-thinking-test'
-      await fs.mkdir(path.join(tmpDir, 'cc-haha'), { recursive: true })
+      await fs.mkdir(path.join(tmpDir, 'star-agent'), { recursive: true })
       await fs.writeFile(
-        path.join(tmpDir, 'cc-haha', 'providers.json'),
+        path.join(tmpDir, 'star-agent', 'providers.json'),
         JSON.stringify({
           activeId: providerId,
           providers: [
@@ -179,9 +179,9 @@ describe('titleService', () => {
 
     try {
       const providerId = 'deepseek-test'
-      await fs.mkdir(path.join(tmpDir, 'cc-haha'), { recursive: true })
+      await fs.mkdir(path.join(tmpDir, 'star-agent'), { recursive: true })
       await fs.writeFile(
-        path.join(tmpDir, 'cc-haha', 'providers.json'),
+        path.join(tmpDir, 'star-agent', 'providers.json'),
         JSON.stringify({
           activeId: providerId,
           providers: [
@@ -332,9 +332,9 @@ describe('titleService', () => {
 
     try {
       const providerId = 'title-clean-test'
-      await fs.mkdir(path.join(tmpDir, 'cc-haha'), { recursive: true })
+      await fs.mkdir(path.join(tmpDir, 'star-agent'), { recursive: true })
       await fs.writeFile(
-        path.join(tmpDir, 'cc-haha', 'providers.json'),
+        path.join(tmpDir, 'star-agent', 'providers.json'),
         JSON.stringify({
           activeId: providerId,
           providers: [
@@ -394,9 +394,9 @@ describe('titleService', () => {
 
     try {
       const providerId = 'title-language-test'
-      await fs.mkdir(path.join(tmpDir, 'cc-haha'), { recursive: true })
+      await fs.mkdir(path.join(tmpDir, 'star-agent'), { recursive: true })
       await fs.writeFile(
-        path.join(tmpDir, 'cc-haha', 'providers.json'),
+        path.join(tmpDir, 'star-agent', 'providers.json'),
         JSON.stringify({
           activeId: providerId,
           providers: [
@@ -569,9 +569,9 @@ describe('titleService', () => {
 
     try {
       const providerId = 'auth-token-title-test'
-      await fs.mkdir(path.join(tmpDir, 'cc-haha'), { recursive: true })
+      await fs.mkdir(path.join(tmpDir, 'star-agent'), { recursive: true })
       await fs.writeFile(
-        path.join(tmpDir, 'cc-haha', 'providers.json'),
+        path.join(tmpDir, 'star-agent', 'providers.json'),
         JSON.stringify({
           activeId: providerId,
           providers: [
@@ -669,7 +669,7 @@ describe('titleService protocol routing', () => {
     process.env.CLAUDE_CONFIG_DIR = tmpDir
     // The proxy records traces for a session-scoped request; give them a home so
     // the background writer does not fail the run with an unhandled ENOENT.
-    await fs.mkdir(path.join(tmpDir, 'cc-haha', 'traces'), { recursive: true })
+    await fs.mkdir(path.join(tmpDir, 'star-agent', 'traces'), { recursive: true })
   })
 
   afterEach(async () => {

@@ -16,8 +16,9 @@ import { sendDesktopNotification, type ElectronNotificationConstructor } from '.
 // notifications use the name the local server caches in brand.json.
 describe('Electron brand name', () => {
   it('reads brand.json next to the STAR session', () => {
-    expect(brandNameFile({ CLAUDE_CONFIG_DIR: '/cfg' }, '/home/u')).toBe(path.join('/cfg', 'cc-haha', 'star', 'brand.json'))
-    expect(brandNameFile({}, '/home/u')).toBe(path.join('/home/u', '.claude', 'cc-haha', 'star', 'brand.json'))
+    // The app folder is star-agent; cc-haha only while an older install has not been renamed yet.
+    expect(brandNameFile({ CLAUDE_CONFIG_DIR: '/cfg' }, '/home/u')).toBe(path.join('/cfg', 'star-agent', 'star', 'brand.json'))
+    expect(brandNameFile({}, '/home/u')).toBe(path.join('/home/u', '.claude', 'star-agent', 'star', 'brand.json'))
   })
 
   it('normalizes the cached name and falls back to STAR', () => {

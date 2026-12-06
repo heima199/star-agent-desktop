@@ -736,6 +736,8 @@ describe('DocxSurface', () => {
   describe('the theme', () => {
     it('keeps the frame’s colour scheme in step with the page’s, or its canvas turns opaque over the surround', async () => {
       document.documentElement.style.colorScheme = 'light'
+      // 默认主题已是深色：先切到浅色，下面切回深色才是一次真正的变化。
+      useUIStore.setState({ theme: 'white' })
       await shown()
       // jsdom does not apply a frame's srcdoc; put in the meta that a browser would have.
       const doc = frames()[0]!.contentDocument!

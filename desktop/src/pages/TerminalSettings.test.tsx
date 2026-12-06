@@ -329,7 +329,9 @@ describe('TerminalSettings', () => {
     expect(button).toHaveAttribute('aria-expanded', 'true')
     expect(help).toHaveTextContent('plugin, skill, and MCP setup')
     expect(help).toHaveTextContent('star-agent plugin install')
-    expect(help).toHaveTextContent('star-agent (formerly claude-haha)')
+    // 不再提上游的旧名字 claude-haha。
+    expect(help).toHaveTextContent('The desktop app includes star-agent;')
+    expect(help).not.toHaveTextContent(/claude-haha/i)
   })
 
   it('lets the settings page keep scrolling when the terminal is not focused', async () => {

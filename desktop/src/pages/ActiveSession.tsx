@@ -932,12 +932,13 @@ export function ActiveSession({ sessionId, active = true }: { sessionId?: string
             <div
               data-testid="empty-session-hero"
               className={[
-                'flex min-h-0 flex-1 flex-col items-center justify-end overflow-hidden px-8',
+                // 标题区是尺寸容器：自己变矮时按 提示词条 → 图标 → 副标题 逐级收起（globals.css）。
+                'empty-hero-fit flex min-h-0 flex-1 flex-col items-center justify-end overflow-hidden px-8',
                 compactEmptyHero ? 'pb-6 pt-6' : 'pb-7 pt-8',
               ].join(' ')}
             >
               <div className="flex max-w-[600px] flex-col items-center gap-2.5 text-center">
-                <BrandSeal size={compactEmptyHero ? 'xl' : '2xl'} animated />
+                <span className="empty-hero-seal flex"><BrandSeal size={compactEmptyHero ? 'xl' : '2xl'} animated /></span>
                 <h1
                   className={`mt-2 font-semibold leading-[1.3] tracking-tight text-[var(--color-text-primary)] ${compactEmptyHero ? 'text-[22px]' : 'text-[26px]'}`}
                 >
@@ -947,12 +948,12 @@ export function ActiveSession({ sessionId, active = true }: { sessionId?: string
                       ? t('empty.heroTitle', { project: emptyHeroProject })
                       : t('empty.heroTitleNoProject')}
                 </h1>
-                <p className="text-[14px] text-[var(--color-text-tertiary)]">
+                <p className="empty-hero-subtitle text-[14px] text-[var(--color-text-tertiary)]">
                   {starMode === 'work' || starMode === 'design' ? STAR_HERO_COPY[starMode].subtitle : t('empty.heroSubtitle', { model: assistantName })}
                 </p>
               </div>
               {starMode !== 'work' && !isMobileLayout && !compactEmptyHero && activeTabId ? (
-                <div className="mt-6 w-full max-w-3xl">
+                <div className="empty-hero-strip mt-6 w-full max-w-3xl">
                   <StarPromptStrip
                     mode={starMode === 'code' ? 'code' : 'design'}
                     slot={activeTabId}

@@ -1,17 +1,22 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import QRCode from 'qrcode'
-import { Crown, Loader2 } from 'lucide-react'
+import { Check, Copy, Crown, Fuel, Gift, Loader2 } from 'lucide-react'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { TextArea } from '../ui/TextArea'
 import { getDesktopHost } from '../../lib/desktopHost'
+import { copyTextToClipboard } from '../../lib/clipboard'
 import { useUIStore } from '../../stores/uiStore'
 import { useProviderStore } from '../../stores/providerStore'
 import { useStarStore } from '../../stores/starStore'
 import { getStarBrandName, useStarBrand } from '../../stores/starBrandStore'
 import { starApi, starErrorText, type StarPlan, type StarStatus } from '../../api/star'
+import { ApiError } from '../../api/client'
+import { Badge } from '../ui/Badge'
 import { StarLoginScreen } from './StarLoginScreen'
+import { openStarPage } from './starPages'
+import { starInviteLink } from './starWeb'
 
 function toast(type: 'success' | 'error' | 'info' | 'warning', message: string) {
   useUIStore.getState().addToast({ type, message })
@@ -26,12 +31,276 @@ export function StarDialogs() {
   const loginOpen = useStarStore(s => s.loginOpen)
   const upgradeOpen = useStarStore(s => s.upgradeOpen)
   const feedbackOpen = useStarStore(s => s.feedbackOpen)
+  const checkinOpen = useStarStore(s => s.checkinOpen)
+  const inviteOpen = useStarStore(s => s.inviteOpen)
   return (
     <>
       {loginOpen && <StarLoginDialog />}
       {upgradeOpen && <StarUpgradeDialog initial={upgradeOpen} />}
       {feedbackOpen && <StarFeedbackDialog />}
+      {checkinOpen && <StarCheckinDialog />}
+      {inviteOpen && <StarInviteDialog />}
     </>
+  )
+}
+
+/** 一周 7 格里已经签到的格数：今天签过就含今天；满 7 天后下一轮从头数。 */
+export function checkinWeekDone(streak: number, checkedToday: boolean): number {
+  const days = Math.max(0, Math.round(streak) || 0)
+  if (checkedToday) return days > 0 ? ((days - 1) % 7) + 1 : 0
+  return days % 7
+}
+
+/** 领取被拒是因为今天已经领过（后端回 409 `already_checked_in`「今天已经签到过了」）。 */
+function isAlreadyCheckedIn(error: unknown): boolean {
+  return (error instanceof ApiError && error.status === 409) || starErrorText(error).includes('已经签到')
+}
+
+/**
+ * 领完（或被告知今天已领过）就把面板切到「今日已签到」，不等额度刷新回来。
+ * 领取结果（CheckinClaimResult）带着新的连签天数和明天的奖励；被拒时没有，只改已签到。
+ */
+function markCheckedInToday(result?: unknown) {
+  const record = result && typeof result === 'object' ? result as Record<string, unknown> : {}
+  const streak = Math.round(Number(record.streak))
+  const nextTokens = Math.round(Number(record.nextTokens))
+  useStarStore.setState((state) => {
+    if (!state.quota) return {}
+    const previous = state.quota.checkin
+    return {
+      quota: {
+        ...state.quota,
+        checkin: {
+          enabled: previous?.enabled ?? true,
+          checked: true,
+          times: streak > 0 ? streak : Math.max(1, previous?.times ?? 0),
+          credits: Number.isFinite(nextTokens) && nextTokens >= 0 ? nextTokens : previous?.credits ?? 0,
+        },
+      },
+    }
+  })
+}
+
+/** 签到面板：今天签没签、连签天数、本周进度、今天（或明天）能领的积分和签到按钮。 */
+function StarCheckinDialog() {
+  const brand = useStarBrand()
+  const checkin = useStarStore(s => s.quota?.checkin)
+  const close = () => useStarStore.getState().closeCheckin()
+  const [busy, setBusy] = useState(false)
+  // 打开时刷新一次额度（签到状态跟着它回来）；刷完还是没有，就不再显示「读取中」。
+  const [statusTried, setStatusTried] = useState(false)
+  useEffect(() => {
+    let alive = true
+    void useStarStore.getState().refreshQuota().finally(() => { if (alive) setStatusTried(true) })
+    return () => { alive = false }
+  }, [])
+  const checked = checkin?.checked === true
+  const disabledByOperator = checkin?.enabled === false
+  const streak = checkin?.times ?? 0
+  const next = checkin?.credits ?? 0
+  const done = checkinWeekDone(streak, checked)
+  const loading = !checkin && !statusTried
+  const hint = disabledByOperator
+    ? '签到功能暂未开启'
+    : loading
+      ? '签到状态读取中…'
+      : !checkin
+        ? '签到状态暂时读不到，可以直接签到'
+        : checked
+          ? (next ? `今日已签到，明天签到可领 ${next} 积分` : '今日已签到，明天再来')
+          : (next ? `今天签到可领 ${next} 积分` : '今天还没签到')
+
+  const claim = async () => {
+    setBusy(true)
+    try {
+      const result = await starApi.checkin()
+      markCheckedInToday(result)
+      const tokens = Number((result as { tokens?: unknown } | null)?.tokens) || next
+      toast('success', tokens ? `签到成功，${tokens} 积分已到账` : '签到成功，积分已到账')
+    } catch (error) {
+      if (isAlreadyCheckedIn(error)) markCheckedInToday()
+      toast('info', starErrorText(error))
+    } finally {
+      setBusy(false)
+      void useStarStore.getState().refreshQuota()
+    }
+  }
+
+  return (
+    <Modal open onClose={close} title={`${brand.name} 加油站`} width={440} typography="interface">
+      <div data-testid="star-checkin-dialog" className="flex flex-col gap-4">
+        <div className="flex items-center gap-3">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[var(--radius-lg)] bg-[var(--color-brand-soft)] text-[var(--color-text-accent)]">
+            <Fuel size={22} strokeWidth={1.75} aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <div data-testid="star-checkin-streak" className="text-[22px] font-semibold leading-tight text-[var(--color-text-primary)]">
+                已连签 <span className="tabular-nums">{streak}</span> 天
+              </div>
+              {checked ? (
+                <Badge tone="success" size="sm" data-testid="star-checkin-state" icon={<Check size={12} strokeWidth={2} aria-hidden="true" />}>
+                  今日已签到
+                </Badge>
+              ) : checkin && !disabledByOperator ? (
+                <Badge tone="neutral" size="sm" data-testid="star-checkin-state">今日未签到</Badge>
+              ) : null}
+            </div>
+            <div className="mt-0.5 text-[12px] text-[var(--color-text-tertiary)]">{hint}</div>
+          </div>
+        </div>
+
+        <ol aria-label="本周签到" className="grid grid-cols-7 gap-1.5">
+          {Array.from({ length: 7 }, (_, index) => {
+            const isDone = index < done
+            const isToday = Boolean(checkin) && !checked && !disabledByOperator && index === done
+            return (
+              <li
+                key={index}
+                data-testid="star-checkin-day"
+                data-done={isDone || undefined}
+                data-today={isToday || undefined}
+                className={`flex flex-col items-center gap-1 rounded-[var(--radius-md)] border py-2 text-[11px] ${
+                  isDone
+                    ? 'border-transparent bg-[var(--color-brand-soft)] text-[var(--color-text-accent)]'
+                    : isToday
+                      ? 'border-[var(--color-brand)] text-[var(--color-text-primary)]'
+                      : 'border-[var(--color-border)] text-[var(--color-text-tertiary)]'
+                }`}
+              >
+                <span className="flex h-4 items-center justify-center">
+                  {isDone
+                    ? <Check size={14} strokeWidth={2} aria-hidden="true" />
+                    : <Gift size={13} strokeWidth={1.75} aria-hidden="true" />}
+                </span>
+                <span>第 {index + 1} 天</span>
+              </li>
+            )
+          })}
+        </ol>
+
+        <Button
+          size="md"
+          block
+          loading={busy}
+          disabled={busy || checked || disabledByOperator || loading}
+          icon={checked ? <Check size={15} strokeWidth={2} aria-hidden="true" /> : undefined}
+          onClick={() => void claim()}
+        >
+          {checked ? '今日已签到' : '立即签到'}
+        </Button>
+        <p className="text-[12px] leading-5 text-[var(--color-text-tertiary)]">
+          每天签到一次，连续签到奖励逐日递增；中断一天后从第 1 天重新计算。到账的积分可在账户菜单里看到。
+        </p>
+      </div>
+    </Modal>
+  )
+}
+
+/** 邀请面板：邀请链接和邀请码都摆在面上、一键复制，下面是奖励规则和邀请战绩。 */
+function StarInviteDialog() {
+  const brand = useStarBrand()
+  const statusCode = useStarStore(s => s.status?.user?.inviteCode ?? null)
+  const close = () => useStarStore.getState().closeInvite()
+  const [invite, setInvite] = useState<Record<string, unknown> | null>(null)
+  const [loaded, setLoaded] = useState(false)
+  const [copied, setCopied] = useState<'link' | 'code' | 'text' | null>(null)
+  useEffect(() => {
+    let alive = true
+    starApi.distribution()
+      .then((data) => { if (alive) setInvite(data.invite) })
+      .catch(() => undefined)
+      .finally(() => { if (alive) setLoaded(true) })
+    return () => { alive = false }
+  }, [])
+  useEffect(() => {
+    if (!copied) return
+    const timer = window.setTimeout(() => setCopied(null), 1600)
+    return () => window.clearTimeout(timer)
+  }, [copied])
+
+  const code = String(invite?.inviteCode || statusCode || '')
+  const link = code ? starInviteLink(code) : ''
+  const reward = Number(invite?.rewardCredits) || 0
+  // 运营在后台关掉了邀请奖励（/growth/invite 的 enabled=false）：链接照样能用，但不许诺积分。
+  const rewardsOff = invite?.enabled === false
+  const message = code
+    ? (rewardsOff
+        ? `我在用 ${brand.name}，邀请你一起用：${link}（邀请码 ${code}）`
+        : `我在用 ${brand.name}，用我的邀请链接注册可获得积分奖励：${link}（邀请码 ${code}）`)
+    : ''
+  const copy = async (kind: 'link' | 'code' | 'text', value: string) => {
+    if (await copyTextToClipboard(value)) {
+      setCopied(kind)
+      return
+    }
+    // 剪贴板不可用：把内容直接给用户看，手动复制。
+    toast('info', value)
+  }
+  const copyIcon = (kind: 'link' | 'code' | 'text') => copied === kind
+    ? <Check size={14} strokeWidth={2} aria-hidden="true" />
+    : <Copy size={14} strokeWidth={1.75} aria-hidden="true" />
+
+  return (
+    <Modal open onClose={close} title="邀请好友" width={520} typography="interface">
+      <div data-testid="star-invite-dialog" className="flex flex-col gap-4">
+        <div className="flex items-start gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-lg)] bg-[var(--color-brand-soft)] text-[var(--color-text-accent)]">
+            <Gift size={18} strokeWidth={1.75} aria-hidden="true" />
+          </span>
+          <p data-testid="star-invite-rule" className="text-[13px] leading-6 text-[var(--color-text-secondary)]">
+            {rewardsOff
+              ? '把邀请链接发给好友：好友通过链接注册，或注册时填写你的邀请码。邀请奖励暂未开启。'
+              : <>把邀请链接发给好友：好友通过链接注册，或注册时填写你的邀请码{reward ? `，你可获得 ${reward} 积分` : '，你可获得积分奖励'}{Number(invite?.maxRewards) ? `（最多奖励 ${Number(invite?.maxRewards)} 次）` : ''}。</>}
+          </p>
+        </div>
+
+        {code ? (
+          <>
+            <div className="flex items-end gap-2">
+              <Input
+                data-testid="star-invite-link"
+                label="邀请链接"
+                readOnly
+                value={link}
+                size="md"
+                onFocus={(event) => event.currentTarget.select()}
+                containerClassName="min-w-0 flex-1"
+                className="font-mono text-[12px]"
+              />
+              <Button size="base" icon={copyIcon('link')} onClick={() => void copy('link', link)}>
+                {copied === 'link' ? '已复制' : '复制链接'}
+              </Button>
+            </div>
+            <div className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-dashed border-[var(--color-border-strong)] px-3 py-2.5">
+              <div className="min-w-0">
+                <div className="text-[12px] text-[var(--color-text-tertiary)]">我的邀请码</div>
+                <div data-testid="star-invite-code" className="font-mono text-[18px] text-[var(--color-text-primary)]">{code}</div>
+              </div>
+              <Button size="sm" variant="ghost" icon={copyIcon('code')} onClick={() => void copy('code', code)}>
+                {copied === 'code' ? '已复制' : '复制邀请码'}
+              </Button>
+            </div>
+            <Button size="md" variant="secondary" block icon={copyIcon('text')} onClick={() => void copy('text', message)}>
+              {copied === 'text' ? '邀请文案已复制' : '复制邀请文案'}
+            </Button>
+          </>
+        ) : (
+          <div className="rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 py-6 text-center text-[13px] text-[var(--color-text-tertiary)]">
+            {loaded ? '邀请功能暂未开启' : '加载中…'}
+          </div>
+        )}
+
+        {invite ? (
+          <div className="flex items-center justify-between gap-3 text-[12px] text-[var(--color-text-tertiary)]">
+            <span>已邀请 {Number(invite.invitedCount) || 0} 人 · 已获奖励 {Number(invite.inviteRewardCount) || 0} 次</span>
+            <Button size="sm" variant="link" onClick={() => { close(); openStarPage('distribution') }}>
+              查看邀请记录
+            </Button>
+          </div>
+        ) : null}
+      </div>
+    </Modal>
   )
 }
 
@@ -131,7 +400,7 @@ function StarUpgradeDialog({ initial }: { initial: 'plan' | 'credits' }) {
   }
 
   return (
-    <Modal open onClose={close} title={`${brand.name} 会员与积分`} width={720} typography="interface">
+    <Modal open onClose={close} title={`${brand.name} 会员与积分`} width={980} typography="interface">
       <div className="flex flex-col gap-4" data-testid="star-upgrade-dialog">
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex gap-1 rounded-[var(--radius-md)] bg-[var(--color-surface-container)] p-1 text-[13px]">
@@ -188,12 +457,19 @@ function StarUpgradeDialog({ initial }: { initial: 'plan' | 'credits' }) {
         ) : plans === null ? (
           <div className="flex h-40 items-center justify-center text-[13px] text-[var(--color-text-tertiary)]"><Loader2 size={16} className="mr-2 animate-spin" />加载中…</div>
         ) : tab === 'plan' ? (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          // 套餐铺成一排（Go / Pro / Max / Ultra 并列对比）；窗口太窄时回落两列。
+          <div
+            data-testid="star-plan-grid"
+            className="star-plan-grid grid grid-cols-2 gap-3 md:grid-cols-[repeat(var(--plan-cols),minmax(0,1fr))]"
+            style={{ '--plan-cols': Math.max(1, Math.min(5, shown.filter(plan => money(plan[PRICE_KEY[cycle]]) > 0).length)) } as React.CSSProperties}
+          >
             {shown.filter(plan => money(plan[PRICE_KEY[cycle]]) > 0).map((plan) => {
               const id = String(plan.id ?? '')
               const price = money(plan[PRICE_KEY[cycle]])
               const original = money(ORIGINAL_KEY[cycle] ? plan[ORIGINAL_KEY[cycle]!] : 0)
               const tags = ((plan.features as { tags?: string[] } | null)?.tags ?? []).slice(0, 5)
+              // 只有一种对话额度：只写「高级模型」一行，老套餐没填高级次数时用普通次数。
+              const dailyChats = [plan.premiumModelQuota, plan.normalModelQuota].find((value): value is number => typeof value === 'number')
               return (
                 <div key={id} className={`flex flex-col gap-2 rounded-[var(--radius-lg)] border p-4 ${plan.isRecommended ? 'border-[var(--color-model-option-selected-border)] bg-[var(--color-model-option-selected-bg)]' : 'border-[var(--color-border)]'}`}>
                   <div className="flex items-center gap-1.5 text-[14px] font-semibold text-[var(--color-text-primary)]">
@@ -208,8 +484,7 @@ function StarUpgradeDialog({ initial }: { initial: 'plan' | 'credits' }) {
                   {team ? <div className="text-[12px] text-[var(--color-text-secondary)]">合计 {yuan(+(price * seats).toFixed(2))}（{seats} 席位）</div> : null}
                   {plan.description ? <p className="text-[12px] leading-5 text-[var(--color-text-tertiary)]">{String(plan.description)}</p> : null}
                   <ul className="flex flex-col gap-1 text-[12px] text-[var(--color-text-secondary)]">
-                    {typeof plan.normalModelQuota === 'number' ? <li>· 普通模型 {plan.normalModelQuota} 次/天</li> : null}
-                    {typeof plan.premiumModelQuota === 'number' ? <li>· 高级模型 {plan.premiumModelQuota} 次/天</li> : null}
+                    {dailyChats !== undefined ? <li>· 高级模型 {dailyChats} 次/天</li> : null}
                     {typeof plan.giftCredits === 'number' && plan.giftCredits > 0 ? <li>· 赠送 {plan.giftCredits} 积分</li> : null}
                     {tags.map(tag => <li key={tag}>· {tag}</li>)}
                   </ul>

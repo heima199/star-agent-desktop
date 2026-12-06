@@ -80,7 +80,7 @@ describe('DirectoryPicker', () => {
         projectPath,
         realPath: projectPath,
         projectName: 'project',
-        repoName: 'NanmiCoder/OpenCutSkill',
+        repoName: 'octo-org/OpenCutSkill',
         branch: 'main',
         isGit: true,
         modifiedAt: '2026-05-07T00:00:00.000Z',
@@ -92,7 +92,7 @@ describe('DirectoryPicker', () => {
     render(<DirectoryPicker value="" onChange={onChange} />)
 
     fireEvent.click(screen.getByRole('button'))
-    await screen.findByText('NanmiCoder/OpenCutSkill')
+    await screen.findByText('octo-org/OpenCutSkill')
     act(() => {
       hydrateProjectDisplayNames(
         { [projectPath]: 'Custom project' },
@@ -111,7 +111,7 @@ describe('DirectoryPicker', () => {
         projectPath: '/workspace/project',
         realPath: '/workspace/project',
         projectName: 'project',
-        repoName: 'NanmiCoder/OpenCutSkill',
+        repoName: 'octo-org/OpenCutSkill',
         branch: 'main',
         isGit: true,
         modifiedAt: '2026-05-07T00:00:00.000Z',
@@ -128,8 +128,8 @@ describe('DirectoryPicker', () => {
 
     fireEvent.click(screen.getByRole('button'))
 
-    const trigger = await waitFor(() => screen.getAllByRole('button', { name: /NanmiCoder\/OpenCutSkill/ })[0])
-    expect(trigger).toHaveTextContent('NanmiCoder/OpenCutSkill')
+    const trigger = await waitFor(() => screen.getAllByRole('button', { name: /octo-org\/OpenCutSkill/ })[0])
+    expect(trigger).toHaveTextContent('octo-org/OpenCutSkill')
     expect(trigger).not.toHaveTextContent('main')
   })
 

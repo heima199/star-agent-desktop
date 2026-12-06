@@ -58,6 +58,11 @@ vi.mock('./SkillDetailView', () => ({
   ),
 }))
 
+const runSkill = vi.fn()
+vi.mock('@/pages/star/market/marketActions', () => ({
+  runSkill: (...args: unknown[]) => runSkill(...args),
+}))
+
 import { useMarketStore } from '../../stores/marketStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { MarketSkillDetail } from './MarketSkillDetail'
@@ -182,6 +187,26 @@ describe('MarketSkillDetail', () => {
     expect(onRequestUninstall).toHaveBeenCalledWith('skill-1')
   })
 
+  it('offers 使用 beside uninstall once installed, seeding the composer with the skill slash command', () => {
+    setStore({ detail: makeDetail({ installState: 'installed' }) })
+    render(<MarketSkillDetail onRequestInstall={vi.fn()} onRequestUninstall={vi.fn()} />)
+
+    const use = screen.getByTestId('market-use-button')
+    const uninstall = screen.getByTestId('market-uninstall-button')
+    // 使用 sits left of 卸载.
+    expect(use.compareDocumentPosition(uninstall) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    fireEvent.click(use)
+    const detail = useMarketStore.getState().detail!
+    expect(runSkill).toHaveBeenCalledWith(detail.name, detail.slug)
+  })
+
+  it('offers no 使用 before the skill is installed', () => {
+    setStore({ detail: makeDetail() })
+    render(<MarketSkillDetail onRequestInstall={vi.fn()} onRequestUninstall={vi.fn()} />)
+
+    expect(screen.queryByTestId('market-use-button')).not.toBeInTheDocument()
+  })
+
   it('disables the action and shows a spinner while installing', () => {
     setStore({ detail: makeDetail(), installingIds: new Set(['skill-1']) })
     const { container } = render(<MarketSkillDetail onRequestInstall={vi.fn()} onRequestUninstall={vi.fn()} />)
@@ -220,7 +245,8 @@ describe('MarketSkillDetail catalog redesign', () => {
     // Curated tags are Chinese; English readers do not get them.
     expect(chips).not.toHaveTextContent('自我改进')
     expect(screen.getByTestId('slot-stats')).toHaveTextContent('Downloads=482.1k')
-    expect(screen.getByTestId('slot-stats')).toHaveTextContent('Installs=18.5k')
+    // Install counts are not shown on the detail page.
+    expect(screen.getByTestId('slot-stats')).not.toHaveTextContent('Installs')
     expect(screen.getByTestId('slot-stats')).toHaveTextContent('Stars=4.0k')
     expect(screen.getByTestId('slot-stats')).toHaveTextContent('Files=3')
     expect(screen.getByTestId('detail-view')).toHaveAttribute('data-actions', 'hero')

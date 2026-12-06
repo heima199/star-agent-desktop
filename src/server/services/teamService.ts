@@ -1,3 +1,4 @@
+import { resolveAppDataDir } from '../../utils/appDataDir.js'
 import { readLegacyTranscriptFiles } from './legacyTranscriptBudget.js'
 /**
  * TeamService — 读取 CLI 生成的 Agent Teams 配置
@@ -1492,7 +1493,7 @@ export class TeamService {
   }
 
   private getWorkbenchArchiveDir(): string {
-    return path.join(this.getConfigDir(), 'cc-haha', 'agent-teams')
+    return path.join(resolveAppDataDir(this.getConfigDir()), 'agent-teams')
   }
 
   private getWorkbenchArchivePath(sessionId: string): string {

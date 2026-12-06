@@ -1,6 +1,6 @@
 /**
  * The product name the STAR console sets (`branding.appName` of the public
- * desktop config; the local server caches it in `<config>/cc-haha/star/brand.json`
+ * desktop config; the local server caches it in `<config>/star-agent/star/brand.json`
  * and reports it as `StarStatus.brandName`). Shared by the renderer (texts with
  * `{brand}`, `{brandAgent}`, `{brandCode}`) and the Electron host (tray, window
  * title, notifications).

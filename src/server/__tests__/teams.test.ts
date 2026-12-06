@@ -2939,7 +2939,7 @@ describe('TeamService', () => {
     )
     const archivePath = path.join(
       tmpDir,
-      'cc-haha',
+      'star-agent',
       'agent-teams',
       `${crypto.createHash('sha256').update(leadSessionId).digest('hex')}.json`,
     )
@@ -3081,7 +3081,7 @@ describe('TeamService', () => {
     }
     const archivePath = path.join(
       tmpDir,
-      'cc-haha',
+      'star-agent',
       'agent-teams',
       `${crypto.createHash('sha256').update(sessionId).digest('hex')}.json`,
     )

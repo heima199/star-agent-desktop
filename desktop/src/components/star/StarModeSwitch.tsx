@@ -1,4 +1,4 @@
-import { Briefcase, Code2, Palette } from 'lucide-react'
+import { Briefcase, Code2 } from 'lucide-react'
 import { useStarStore, type StarMode } from '../../stores/starStore'
 import { STAR_CREATE_DRAFT_SLOT, useStarCreateStore } from '../../stores/starCreateStore'
 import { useUIStore } from '../../stores/uiStore'
@@ -7,7 +7,6 @@ import { openStarPage } from './starPages'
 export const STAR_MODES: { value: StarMode; label: string; icon: typeof Briefcase }[] = [
   { value: 'work', label: 'Work', icon: Briefcase },
   { value: 'code', label: 'Code', icon: Code2 },
-  { value: 'design', label: 'Design', icon: Palette },
 ]
 
 /** Switches the shell mode; Design opens its own page, the others the new-session page. */
@@ -24,7 +23,7 @@ export function chooseStarMode(value: StarMode): void {
 }
 
 /**
- * Work / Code / Design, top-left of the sidebar. The mode picks the
+ * Work / Code, top-left of the sidebar. The mode picks the
  * sidebar entries and the home page; sessions, tools and permissions work the
  * same in every mode. Design is a separate page with its own artboard.
  */
@@ -46,7 +45,7 @@ export function StarModeSwitch({ collapsed }: { collapsed: boolean }) {
     )
   }
   return (
-    <div role="radiogroup" aria-label="工作模式" data-testid="star-mode-switch" className="mx-2 mb-1.5 grid grid-cols-3 gap-0.5 rounded-[var(--radius-full)] bg-[var(--color-surface-container)] p-[3px]">
+    <div role="radiogroup" aria-label="工作模式" data-testid="star-mode-switch" className="mx-2 mb-1.5 grid grid-cols-2 gap-0.5 rounded-[var(--radius-full)] bg-[var(--color-surface-container)] p-[3px]">
       {STAR_MODES.map(({ value, label, icon: Icon }) => {
         const active = mode === value
         return (

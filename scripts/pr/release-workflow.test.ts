@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse } from 'yaml'
@@ -185,10 +185,15 @@ describe('release desktop workflow', () => {
     }
 
     expect(desktopPackage.description).toBeTruthy()
-    expect(desktopPackage.homepage).toBe('https://github.com/NanmiCoder/cc-haha')
-    expect(desktopPackage.author?.name).toBe('NanmiCoder')
-    expect(desktopPackage.author?.email).toBe('relakkes@gmail.com')
-    expect(desktopPackage.build?.linux?.maintainer).toBe('NanmiCoder <relakkes@gmail.com>')
+    expect(desktopPackage.author?.name).toBe('STAR')
+    expect(desktopPackage.build?.linux?.maintainer).toBe('STAR')
+    // 「全局不允许出现 github.com/NanmiCoder/cc-haha 和 cc-haha 的标识」：deb 的维护者、
+    // 作者和主页都会出现在安装包信息里，不再带上游项目的身份。
+    expect(JSON.stringify({
+      homepage: desktopPackage.homepage,
+      author: desktopPackage.author,
+      maintainer: desktopPackage.build?.linux?.maintainer,
+    })).not.toMatch(/nanmicoder|cc-haha|relakkes/i)
   })
 
   test('release workflow requires macOS Gatekeeper launch approval for signed builds', () => {
@@ -892,42 +897,21 @@ describe('release desktop workflow', () => {
   })
 })
 
-describe('STAR Code IDE packaging workflows', () => {
-  const stepOf = (workflow: string, stepName: string) =>
-    workflow.match(new RegExp(`- name: ${stepName}[\\s\\S]*?(?:\\n\\s{6}- name:|$)`))?.[0] ?? ''
-
-  test('Build STAR Code packages macOS on both chips and Windows on ARM64 from the archives attached to a release', () => {
-    const text = readFileSync('.github/workflows/build-star-code.yml', 'utf8')
-    const workflow = parse(text) as {
-      on: { workflow_dispatch: { inputs: Record<string, unknown> } }
-      permissions: Record<string, string>
-      jobs: { package: { 'timeout-minutes': number } }
+describe('STAR Code IDE is not released', () => {
+  // 2026-12: the IDE's feature set is incomplete, so neither CI nor the
+  // installer builds, bundles or publishes it any more.
+  test('no workflow builds the IDE and the Windows installer does not bundle it', () => {
+    expect(existsSync('.github/workflows/build-star-code.yml')).toBe(false)
+    const dev = readFileSync('.github/workflows/build-desktop-dev.yml', 'utf8')
+    expect(dev).not.toContain('- name: Stage bundled STAR Code')
+    expect(dev).not.toContain('STAR_CODE_RELEASE_TAG')
+    expect(dev).not.toContain('stage:star-code')
+    const pkg = JSON.parse(readFileSync('desktop/package.json', 'utf8')) as {
+      scripts: Record<string, string>
+      build: { win: { extraResources: { from: string }[] } }
     }
-    expect(Object.keys(workflow.on.workflow_dispatch.inputs)).toEqual(['release_tag', 'targets'])
-    expect(workflow.permissions).toEqual({ contents: 'write' })
-    expect(workflow.jobs.package['timeout-minutes']).toBeGreaterThan(0)
-    // Code-OSS 1.99 native modules need the Xcode 16 and Visual Studio 2022 images, not the -latest ones
-    for (const image of ['"os":"macos-15"', '"os":"macos-15-intel"', '"os":"windows-2022"']) {
-      expect(text).toContain(image)
-    }
-    expect(text).not.toContain('-latest","platform"')
-    // build/npm/postinstall.js runs `git config` in the checkout, so the unpacked sources need a repository
-    expect(stepOf(text, 'Download the sources and the compiled output')).toContain('git init -q code')
-    expect(stepOf(text, 'Install dependencies for')).toContain('npm_config_arch: ${{ matrix.arch }}')
-    expect(stepOf(text, 'Package')).toContain('vscode-${{ matrix.platform }}-${{ matrix.arch }}-ci')
-    const mac = stepOf(text, 'Sign ad hoc, build the dmg and zip \\(macOS\\)')
-    expect(mac).toContain('codesign --force --deep --sign -')
-    expect(mac).toContain('codesign --verify --deep --strict')
-    expect(stepOf(text, 'Check the binaries are ARM64 \\(Windows\\)')).toContain('0xaa64')
-    expect(stepOf(text, 'Attach the packages to the release')).toContain('gh release upload "$RELEASE_TAG"')
-  })
-
-  test('the Windows installer bundles the IDE built for its own chip and falls back to x64 only for ARM64', () => {
-    const stage = stepOf(readFileSync('.github/workflows/build-desktop-dev.yml', 'utf8'), 'Stage bundled STAR Code')
-    expect(stage).toContain('TARGET_ARCH: ${{ matrix.arch }}')
-    expect(stage).toContain('$zip = "STAR-Code-win32-$env:TARGET_ARCH.zip"')
-    expect(stage).toContain("if ($env:TARGET_ARCH -eq 'x64')")
-    expect(stage).toContain("$zip = 'STAR-Code-win32-x64.zip'")
-    expect(stage).toContain('--pattern $zip')
+    expect(pkg.build.win.extraResources.map((entry) => entry.from)).not.toContain('build-resources/star-code')
+    expect(pkg.scripts['electron:package']).not.toContain('stage:star-code')
+    expect(pkg.scripts['electron:package:dir']).not.toContain('stage:star-code')
   })
 })

@@ -1,5 +1,6 @@
 import { getDesktopHost } from '../../lib/desktopHost'
 import { MARKET_TAB_ID, STAR_PAGE_TAB_PREFIX, useTabStore } from '../../stores/tabStore'
+import { openScheduledTasks } from '../tasks/scheduledView'
 
 /** STAR pages opened as memory-only tabs (see StarPageHost). */
 export type StarPageId =
@@ -46,9 +47,9 @@ export function isStarPageId(value: string): value is StarPageId {
 /**
  * Pages kept in the code but offered nowhere: no sidebar entry, starter chip,
  * app or plugin card leads to them, they do not open, and a tab of one still
- * open from before is closed.
+ * open from before is closed. 灵感社区 下线于 2026-12（连同插件里的「灵感池」卡片）。
  */
-const HIDDEN_STAR_PAGES: ReadonlySet<StarPageId> = new Set<StarPageId>(['ppt', '3d'])
+const HIDDEN_STAR_PAGES: ReadonlySet<StarPageId> = new Set<StarPageId>(['ppt', '3d', 'inspiration'])
 
 export function isStarPageHidden(id: StarPageId): boolean {
   return HIDDEN_STAR_PAGES.has(id)
@@ -72,6 +73,11 @@ const pendingParams = new Map<StarPageId, Record<string, string>>()
 /** Opens (or focuses) a STAR page; `params` are read once by the page on mount. */
 export function openStarPage(id: StarPageId, params?: Record<string, string>): void {
   if (isStarPageHidden(id)) return
+  // 日历 并进了定时任务页（它的「日历」视图）：打开日历就是打开那个视图。
+  if (id === 'calendar') {
+    openScheduledTasks('calendar')
+    return
+  }
   // 插件 merged into the extension market (插件, headed by STAR 首推 / 技能): one tab.
   if (id === 'plugins') {
     useTabStore.getState().openTab(MARKET_TAB_ID, STAR_PAGE_TITLES.plugins, 'market')

@@ -1,6 +1,5 @@
 import { AgentProfileControl, type AgentProfileControlHandle } from '@/components/chat/AgentProfileControl'
 import { useComposerHostPlaceholder, useComposerTray } from '@/components/chat/composerTray'
-import { useModelPolicy } from '@/lib/modelPolicy'
 import { isLeanSlashCommand, isUnsupportedLeanSlashInput } from '@/lib/agentProfile'
 import { useSideChatStore } from '@/stores/sideChatStore'
 import { openSideChat } from '@/lib/workspace/openSideChat'
@@ -8,7 +7,7 @@ import { parseSideQuestionCommand } from './composerUtils'
 import { getSessionReferences } from '@/lib/composerMentions'
 import { normalizeSessionReferences } from '@/lib/sessionReferences'
 import { isComposerReferenceVisible, isComposerSlashCommandVisible } from '@/lib/composerCapabilityVisibility'
-import { useState, useRef, useEffect, useCallback, useMemo, useId } from 'react'
+import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, useId } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { ArrowUp, CornerDownRight, Cpu, Feather, Gauge, Pencil, Plus, ShieldCheck, Square, Trash2 } from 'lucide-react'
 import { useDismissable } from '@/hooks/useDismissable'
@@ -101,9 +100,6 @@ import type { PermissionMode } from '../../types/settings'
 import { getSessionWorkspaceState, getSessionSeedWorkDir } from '../../lib/sessionWorkspace'
 import { useSessionStopOffer } from '../../hooks/useSessionStopOffer'
 import { useAssistantName } from '../../hooks/useAssistantName'
-import { useComposerDictation } from '@/features/voiceInput/useComposerDictation'
-import { VoiceInputButton } from '@/features/voiceInput/VoiceInputButton'
-import { VoiceRecordingBar } from '@/features/voiceInput/VoiceRecordingBar'
 
 type GitInfo = SessionGitInfo
 
@@ -143,6 +139,8 @@ const TOOLBAR_LOCATION_MIN_WIDTH = 530
 // compare equal and would re-render the composer on every store update.
 const NO_SLASH_COMMANDS: NonNullable<PerSessionState['slashCommands']> = []
 const NO_QUEUED_MESSAGES: NonNullable<PerSessionState['queuedUserMessages']> = []
+/** 一行输入框里编辑区的最高高度：一行字 36px，超过就是换行了。 */
+const INLINE_COMPOSER_MAX_HEIGHT = 44
 
 function workspaceReferenceToAttachment(reference: WorkspaceChatReference): Attachment {
   return {
@@ -309,7 +307,6 @@ export function ChatInput({ variant = 'default', compact = false, sessionId, vis
   const launchBranchAutomatic = repositoryLaunchDraft?.branchAutomatic ?? false
   const launchUseWorktree = repositoryLaunchDraft?.useWorktree ?? false
   const mascotEnabled = useStarStore((s) => s.mascotEnabled)
-  const starMode = useStarStore((s) => s.mode)
   // While a question is waiting, the card is the only way to reach the model: it
   // is blocked inside the AskUserQuestion tool call, so a message typed here
   // would sit in the queue until the question resolves — and reading that as
@@ -403,20 +400,6 @@ export function ChatInput({ variant = 'default', compact = false, sessionId, vis
   // they used to spell the condition out separately, which is how one branch
   // ends up locked while the other keeps accepting text.
   const composerDisabled = isWorkspaceMissing || launchTransitioning || isPreparingTurn || questionPending
-  // A hidden composer keeps its state but is not where the user is looking, so
-  // dictation started in it must not survive the switch.
-  const dictation = useComposerDictation({
-    composerRef,
-    draft: input,
-    blocked: composerDisabled,
-    contextKey: visible ? activeTabId : null,
-    // Called from an effect, after this render has declared `handleSubmit`;
-    // it is the same path Enter takes, queueing behind a running turn.
-    onSubmit: () => { void handleSubmit() },
-  })
-  // While dictating, the toolbar's controls stay mounted but hidden, and the
-  // recording bar takes their row.
-  const dictationLive = dictation.phase !== 'idle'
   const hasWorkspaceReferences = !isMemberSession && workspaceReferences.length > 0
   const isHeroComposer = variant === 'hero' && !isMemberSession && !compact
   const resolvedWorkDir = activeSession?.workDir || gitInfo?.workDir || undefined
@@ -470,8 +453,11 @@ export function ChatInput({ variant = 'default', compact = false, sessionId, vis
   // A host-provided tray (STAR Design) holds the folder and the permission
   // control in a strip under the composer instead of on the toolbar.
   const trayMode = composerTray && !isMobileComposer && !isMemberSession
-  const showLocationInToolbar = !useCompactControls && !isMemberSession && !trayMode
-  const embedLaunchControlsInToolbar = showLocationInToolbar && showLaunchControls
+  // The toolbar no longer carries the folder / branch chips (same as the
+  // new-session page): a session under way does not show them at all, and a
+  // session still choosing where to run picks it in the strip under the card,
+  // where the new-session page keeps its project bar.
+  const showLocationStrip = !isMemberSession && (trayMode || showLaunchControls)
   const pendingSlashUiAction = !isMemberSession && input.trim().startsWith('/')
     ? resolveSlashUiAction(input.trim().slice(1))
     : null
@@ -1425,6 +1411,33 @@ export function ChatInput({ variant = 'default', compact = false, sessionId, vis
   // Desktop: the quiet glyph (or, once writes run unattended, the named chip)
   // sits first in the trailing group. A phone keeps it after the chips, where
   // it only appears when some writes run unattended.
+  const contextUsageControl = !isMemberSession && activeTabId ? (
+    <ContextUsageIndicator
+      ref={contextUsageRef}
+      hideTrigger={isMobileComposer}
+      sessionId={activeTabId}
+      chatState={chatState}
+      messageCount={messageCount}
+      runtimeSelectionKey={runtimeSelectionKey}
+      fallbackModelLabel={runtimeModelLabel}
+      compact={useCompactControls}
+      refreshNonce={compactCount + runtimeConfigReadyCount}
+    />
+  ) : null
+  const modelControl = !isMemberSession && activeTabId ? (
+    <ModelSelector
+      ref={modelSelectorRef}
+      runtimeKey={activeTabId}
+      lockedProviderId={sideChat ? runtimeSelection?.providerId ?? null : undefined}
+      onRuntimeSelectionChange={announceDeferredRuntimeChange}
+      compact={useCompactControls}
+      fluid={isMobileComposer}
+    />
+  ) : null
+  // Claude-desktop layout (2026-12): on the desktop the model, permission and
+  // context controls sit on a quiet line under the card; the card keeps only
+  // + and send. Phones and the tray keep them inside.
+  const statusLineControls = !isMobileComposer && !trayMode
   const permissionSelector = isMemberSession ? null : (
     <PermissionModeSelector
       lean={isLean}
@@ -1476,12 +1489,13 @@ export function ChatInput({ variant = 'default', compact = false, sessionId, vis
   })
 
   const starCreatePlaceholder = useStarCreatePlaceholder(activeTabId ?? '')
+  const starCreateArmed = useStarCreateStore((s) => (activeTabId ? Boolean(s.slots[activeTabId]) : false))
   // What the empty composer invites: the host's own purpose (Design), the
   // STAR Work mode's general tasks, or code everywhere else.
+  // No model name in it: the model picker sits right under it, and a long
+  // model id made the invitation wrap or truncate.
   const hostPlaceholder = useComposerHostPlaceholder()
-  const workPlaceholder = useModelPolicy() === 'star-only' && starMode === 'work'
-  const defaultPlaceholder = hostPlaceholder
-    ?? t(workPlaceholder ? 'chat.placeholderWork' : 'chat.placeholder', { model: assistantName })
+  const defaultPlaceholder = hostPlaceholder ?? t('chat.placeholderNext')
   const composerPlaceholder =
     capabilityMenu.agentTeamArmed && !isWorkspaceMissing && !questionPending && !isMemberSession
       ? t('chat.capabilities.teamPlaceholder')
@@ -1498,6 +1512,35 @@ export function ChatInput({ variant = 'default', compact = false, sessionId, vis
           : isMemberSession
             ? t('teams.memberPlaceholder')
             : defaultPlaceholder
+
+  // Claude 桌面端的输入框：空着或只写了一行时，「+」、输入、发送排在同一行；
+  // 文字一换行（或带着附件、排队消息、已选能力）就展开成上下两层，清空后再收回一行。
+  // 只收不放：一行模式下编辑区较窄，展开后变宽又能放下时不再缩回，免得来回跳。
+  const [composerExpanded, setComposerExpanded] = useState(false)
+  const inlineComposerEligible = !isHeroComposer && !isMobileComposer && !trayMode &&
+    composerAttachments.length === 0 && queuedUserMessages.length === 0 && !localSlashPanel &&
+    !capabilityMenu.agentTeamArmed && !starCreateArmed && !isLean
+  useEffect(() => {
+    if (!input.trim()) setComposerExpanded(false)
+  }, [input])
+  useLayoutEffect(() => {
+    if (!inlineComposerEligible || composerExpanded) return
+    if (input.includes('\n')) {
+      setComposerExpanded(true)
+      return
+    }
+    const element = composerContainerRef.current
+    if (!element) return
+    const check = () => {
+      if (element.scrollHeight > INLINE_COMPOSER_MAX_HEIGHT) setComposerExpanded(true)
+    }
+    check()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(check)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [composerExpanded, inlineComposerEligible, input])
+  const composerInline = inlineComposerEligible && !composerExpanded
 
   // On a phone a waiting request takes the composer's place (MessageList shows
   // a marker where the card was). Not for a member's page or a side chat:
@@ -1552,7 +1595,8 @@ export function ChatInput({ variant = 'default', compact = false, sessionId, vis
           // scale; `--radius-xl` is the composer corner. One geometry for every
           // variant — the editor and the toolbar carry their own insets, so a
           // draft turning into a live session moves nothing.
-          className={`glass-panel glass-panel--composer relative flex flex-col overflow-visible rounded-[var(--radius-xl)] p-2 ${isDragActive ? 'composer-drop-target-active' : ''}`}
+          data-composer-layout={composerInline ? 'inline' : 'stacked'}
+          className={`glass-panel glass-panel--composer relative flex flex-col overflow-visible rounded-[var(--radius-xl)] p-2 ${composerInline ? 'composer-inline' : ''} ${isDragActive ? 'composer-drop-target-active' : ''}`}
           {...dragHandlers}
         >
           {isDragActive && (
@@ -1765,8 +1809,8 @@ export function ChatInput({ variant = 'default', compact = false, sessionId, vis
                 onChange={handleComposerChange}
                 onKeyDown={handleComposerKeyDown}
                 onPaste={handleComposerPaste}
-                onCompositionStart={() => { composingRef.current = true; dictation.compositionHandlers.onCompositionStart() }}
-                onCompositionEnd={() => { composingRef.current = false; dictation.compositionHandlers.onCompositionEnd() }}
+                onCompositionStart={() => { composingRef.current = true }}
+                onCompositionEnd={() => { composingRef.current = false }}
                 placeholder={composerPlaceholder}
                 disabled={composerDisabled}
                 // `min-w-0`: a paragraph holding an unbreakable run (a long URL,
@@ -1801,10 +1845,11 @@ export function ChatInput({ variant = 'default', compact = false, sessionId, vis
               onChange={handleComposerChange}
               onKeyDown={handleComposerKeyDown}
               onPaste={handleComposerPaste}
-              onCompositionStart={() => { composingRef.current = true; dictation.compositionHandlers.onCompositionStart() }}
-              onCompositionEnd={() => { composingRef.current = false; dictation.compositionHandlers.onCompositionEnd() }}
+              onCompositionStart={() => { composingRef.current = true }}
+              onCompositionEnd={() => { composingRef.current = false }}
               placeholder={composerPlaceholder}
               disabled={composerDisabled}
+              className="composer-editor-cell min-w-0"
               // Type follows the reader's chat size (`chat-reading-text`); the
               // insets put the first line 14px/16px in from the card edge.
               editorClassName="chat-reading-text min-h-[36px] max-h-[200px] overflow-y-auto px-2 pb-1 pt-1.5 text-[var(--color-text-primary)]"
@@ -1831,7 +1876,7 @@ export function ChatInput({ variant = 'default', compact = false, sessionId, vis
           {/*
             One row that never wraps. The leading group (the "+", the armed
             chips, the run location) gives up width first and truncates the
-            location; the trailing group (permission, usage, model, voice, send)
+            location; the trailing group (permission, usage, model, send)
             keeps its own width. The row used to let the trailing group wrap
             onto a second line when a lean badge and its info button were on it,
             which left the first line's right half empty. The lean mode is now a
@@ -1839,13 +1884,11 @@ export function ChatInput({ variant = 'default', compact = false, sessionId, vis
           */}
           <div
             data-testid="chat-input-toolbar"
-            className={`flex min-w-0 items-center justify-between pt-1.5 ${isMobileComposer ? 'gap-1' : 'gap-2'}`}
+            className={`composer-toolbar flex min-w-0 items-center justify-between pt-1.5 ${isMobileComposer ? 'gap-1' : 'gap-2'}`}
           >
-            {dictationLive && <VoiceRecordingBar dictation={dictation} mobile={isMobileComposer} />}
             <div
               data-testid="chat-input-toolbar-leading"
-              hidden={dictationLive}
-              className={`flex min-w-0 items-center gap-1 ${isMobileComposer ? 'shrink-0' : 'shrink'}`}
+              className={`composer-toolbar-leading flex min-w-0 items-center gap-1 ${isMobileComposer ? 'shrink-0' : 'shrink'}`}
             >
               {!isMemberSession && (
                 <>
@@ -1906,93 +1949,36 @@ export function ChatInput({ variant = 'default', compact = false, sessionId, vis
                     <AgentTeamChip touch={isMobileComposer} onRemove={capabilityMenu.disarmAgentTeam} />
                   ) : null}
 
-                  {activeTabId && !isLean ? (
+                  {/* The idle 「创作」 entry stays on the new-session page; here the
+                      control only appears for a creation armed for this chat
+                      (carried from the draft or a starter), so it can still
+                      be seen, tuned and taken off. */}
+                  {activeTabId && !isLean && starCreateArmed ? (
                     <StarCreateControl slot={activeTabId} touch={isMobileComposer} disabled={composerDisabled} />
                   ) : null}
 
                   {isLean && !isMobileComposer ? <AgentProfileChip /> : null}
 
                   {isMobileComposer ? <div className="shrink-0">{permissionSelector}</div> : null}
-
-                  {showLocationInToolbar && (
-                    <div data-testid="chat-input-toolbar-location" className="min-w-0 flex-1">
-                      {embedLaunchControlsInToolbar ? (
-                        <RepositoryLaunchControls
-                          // One instance per chat: what it holds (which branch it chose
-                          // itself, the context it read) belongs to this chat, and
-                          // ChatInput is reused as the user moves between empty chats.
-                          key={activeTabId}
-                          ref={launchControlsRef}
-                          visible={visible}
-                          workDir={activeLaunchWorkDir}
-                          onWorkDirChange={handleLaunchWorkDirChange}
-                          branch={launchBranch}
-                          onBranchChange={setLaunchBranch}
-                          branchAutomatic={launchBranchAutomatic}
-                          onBranchAutomaticChange={setLaunchBranchAutomatic}
-                          useWorktree={launchUseWorktree}
-                          onUseWorktreeChange={setLaunchUseWorktree}
-                          onLaunchReadyChange={setLaunchReady}
-                          disabled={isActive || launchTransitioning}
-                          placement="toolbar"
-                        />
-                      ) : (
-                        <ProjectContextChip
-                          workDir={resolvedWorkDir}
-                          projectRoot={activeSession?.projectRoot}
-                          repoName={gitInfo?.repoName || null}
-                          branch={gitInfo?.branch || null}
-                          sourceWorkDir={gitInfo?.worktree?.sourceWorkDir || null}
-                          isWorktree={!!gitInfo?.worktree?.enabled}
-                          worktreeSlug={gitInfo?.worktree?.slug || null}
-                          worktreePath={gitInfo?.worktree?.path || gitInfo?.worktree?.plannedPath || null}
-                          variant="toolbar"
-                        />
-                      )}
-                    </div>
-                  )}
                 </>
               )}
             </div>
 
             <div
               data-testid="chat-input-toolbar-trailing"
-              hidden={dictationLive}
               className={isMobileComposer
-                ? 'flex min-w-0 flex-1 items-center justify-end gap-1'
-                : 'flex shrink-0 items-center justify-end gap-1'}
+                ? 'composer-toolbar-trailing flex min-w-0 flex-1 items-center justify-end gap-1'
+                : 'composer-toolbar-trailing flex shrink-0 items-center justify-end gap-1'}
             >
-              {!isMobileComposer && !trayMode ? permissionSelector : null}
-              {!isMemberSession && activeTabId && (
-                <ContextUsageIndicator
-                  ref={contextUsageRef}
-                  hideTrigger={isMobileComposer}
-                  sessionId={activeTabId}
-                  chatState={chatState}
-                  messageCount={messageCount}
-                  runtimeSelectionKey={runtimeSelectionKey}
-                  fallbackModelLabel={runtimeModelLabel}
-                  compact={useCompactControls}
-                  refreshNonce={compactCount + runtimeConfigReadyCount}
-                />
-              )}
+              {!isMobileComposer && !trayMode && !statusLineControls ? permissionSelector : null}
+              {statusLineControls ? null : contextUsageControl}
               {isMobileComposer && (
                 <AgentProfileControl
                   ref={agentProfileRef}
                   value={isLean ? 'lean' : 'standard'}
                 />
               )}
-              {!isMemberSession && activeTabId && (
-                <ModelSelector
-                  ref={modelSelectorRef}
-                  runtimeKey={activeTabId}
-                  lockedProviderId={sideChat ? runtimeSelection?.providerId ?? null : undefined}
-                  onRuntimeSelectionChange={announceDeferredRuntimeChange}
-                  compact={useCompactControls}
-                  fluid={isMobileComposer}
-                />
-              )}
-              <VoiceInputButton dictation={dictation} blocked={composerDisabled} mobile={isMobileComposer} />
+              {statusLineControls ? null : modelControl}
               {stopOffer === 'background' ? (
                 // Stopping background work while the composer can still send:
                 // the same ink stop circle as a running turn, beside the send key.
@@ -2050,11 +2036,19 @@ export function ChatInput({ variant = 'default', compact = false, sessionId, vis
 
         </div>
 
+        {statusLineControls ? (
+          <div data-testid="composer-status-line" className="mt-1.5 flex min-w-0 items-center justify-end gap-1 px-1">
+            {modelControl}
+            {permissionSelector}
+            {contextUsageControl}
+          </div>
+        ) : null}
+
         <input ref={fileInputRef} type="file" multiple className="hidden" onChange={handleFileSelect} />
 
         {/* On a phone, a session under way names its project in the top bar;
             only a session still choosing where to run needs the picker here. */}
-        {!isMemberSession && !showLocationInToolbar && !(isMobileComposer && messageCount > 0) && (
+        {showLocationStrip && (
           <div
             data-testid={trayMode ? 'composer-tray' : undefined}
             className={trayMode

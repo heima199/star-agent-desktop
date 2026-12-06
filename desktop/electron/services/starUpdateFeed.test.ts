@@ -26,7 +26,7 @@ describe('STAR update feed', () => {
   })
 
   it('treats a code-host feed or an incomplete config as no feed', () => {
-    expect(parseStarUpdateFeed('owner: NanmiCoder\nrepo: cc-haha\nprovider: github\n')).toBeNull()
+    expect(parseStarUpdateFeed('owner: octo-org\nrepo: octo-repo\nprovider: github\n')).toBeNull()
     expect(parseStarUpdateFeed('provider: generic\n')).toBeNull()
     expect(parseStarUpdateFeed('provider: generic\nurl: http://updates.example.com/star\n')).toBeNull()
     expect(parseStarUpdateFeed('')).toBeNull()

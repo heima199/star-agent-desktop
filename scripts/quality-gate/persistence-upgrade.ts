@@ -30,6 +30,16 @@ const checks: Check[] = [
     command: ['bun', 'test', './src/utils/storageMigrationMetadata.test.ts', './src/utils/storageRelocations.test.ts'],
   },
   {
+    // 2026-12：应用目录 cc-haha 改名 star-agent，老安装首次启动时迁移，旧的绝对路径继续能找到文件。
+    title: 'App data folder rename (cc-haha → star-agent) and legacy paths into it',
+    command: ['bun', 'test', './src/utils/appDataDir.test.ts', './src/server/services/star/starMediaStore.test.ts'],
+  },
+  {
+    title: 'Desktop startup renames the app data folder and the workspace browser partition',
+    command: ['bun', 'run', 'test', '--', '--run', 'electron/services/appDataMigration.test.ts'],
+    cwd: 'desktop',
+  },
+  {
     title: 'Desktop data migration journal recovery and credential namespace copy',
     command: ['bun', 'run', 'test', '--', '--run', 'electron/services/dataMigration.test.ts', 'electron/services/migrationCredentials.test.ts'],
     cwd: 'desktop',

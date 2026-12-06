@@ -12,7 +12,7 @@ import {
 
 import { CHAT_APPEARANCE_STORAGE_KEY, migrateChatAppearance } from './chatAppearance'
 
-export const CURRENT_DESKTOP_PERSISTENCE_SCHEMA_VERSION = 6
+export const CURRENT_DESKTOP_PERSISTENCE_SCHEMA_VERSION = 8
 export const DESKTOP_PERSISTENCE_VERSION_KEY = 'cc-haha.persistence.schemaVersion'
 
 type DesktopMigrationReport = {
@@ -34,6 +34,18 @@ const ACTIVE_SETTINGS_TAB_STORAGE_KEY = 'cc-haha-active-settings-tab'
 // 轨迹 view, so a trace tab reopens as that session's chat tab.
 const LEGACY_TRACE_LIST_TAB_ID = '__traces__'
 const LEGACY_TRACE_TAB_PREFIX = '__trace__'
+// Schema 7 移除了桌宠：设置里的「桌面宠物」标签页随之消失，且没有接替它的页面。
+const LEGACY_PETS_SETTINGS_TAB = 'pets'
+// Schema 8 移除了语音输入：设置里的「语音输入」标签页没有接替页面；
+// 只在本机保存的麦克风选择和听写快捷键也不再有任何读取方。
+const LEGACY_VOICE_SETTINGS_TAB = 'voice'
+const LEGACY_VOICE_INPUT_DEVICE_STORAGE_KEY = 'cc-haha-voice-input-device'
+const LEGACY_VOICE_INPUT_SHORTCUT_STORAGE_KEY = 'cc-haha-voice-input-shortcut'
+const LEGACY_VOICE_INPUT_STORAGE_KEYS = [
+  LEGACY_VOICE_INPUT_DEVICE_STORAGE_KEY,
+  LEGACY_VOICE_INPUT_SHORTCUT_STORAGE_KEY,
+]
+const RETIRED_SETTINGS_TABS = [LEGACY_PETS_SETTINGS_TAB, LEGACY_VOICE_SETTINGS_TAB]
 const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
 const PERSISTED_SPECIAL_TAB_TYPES = ['settings', 'scheduled', 'market', 'connectors'] as const
 const PERSISTED_SPECIAL_TAB_IDS: Record<(typeof PERSISTED_SPECIAL_TAB_TYPES)[number], string> = {
@@ -165,10 +177,31 @@ function migrateTabs(storage: StorageLike, report: DesktopMigrationReport): void
 }
 
 function migrateActiveSettingsTab(storage: StorageLike, report: DesktopMigrationReport): void {
+  const stored = storage.getItem(ACTIVE_SETTINGS_TAB_STORAGE_KEY)
   // The Trace rail entry is gone; its capture toggle lives under General.
-  if (storage.getItem(ACTIVE_SETTINGS_TAB_STORAGE_KEY) !== 'trace') return
-  storage.setItem(ACTIVE_SETTINGS_TAB_STORAGE_KEY, 'general')
-  report.migratedKeys.push(ACTIVE_SETTINGS_TAB_STORAGE_KEY)
+  if (stored === 'trace') {
+    storage.setItem(ACTIVE_SETTINGS_TAB_STORAGE_KEY, 'general')
+    report.migratedKeys.push(ACTIVE_SETTINGS_TAB_STORAGE_KEY)
+    return
+  }
+  // 桌宠、语音输入的标签页都没有去处：删掉这条记录，设置页回到默认标签，
+  // 而不是每次启动都带着一个已不存在的标签值。
+  if (stored !== null && RETIRED_SETTINGS_TABS.includes(stored)) {
+    storage.removeItem(ACTIVE_SETTINGS_TAB_STORAGE_KEY)
+    report.migratedKeys.push(ACTIVE_SETTINGS_TAB_STORAGE_KEY)
+  }
+}
+
+/**
+ * 语音输入留在本机的两项偏好（麦克风设备 id、听写快捷键）已没有读取方，直接删除。
+ * 两者都是可重新设置的界面状态，不涉及用户数据；键不存在时什么也不做，保证幂等。
+ */
+function removeRetiredVoiceInputKeys(storage: StorageLike, report: DesktopMigrationReport): void {
+  for (const key of LEGACY_VOICE_INPUT_STORAGE_KEYS) {
+    if (storage.getItem(key) === null) continue
+    storage.removeItem(key)
+    report.migratedKeys.push(key)
+  }
 }
 
 function migrateSessionRuntime(storage: StorageLike, report: DesktopMigrationReport): void {
@@ -374,6 +407,7 @@ export function runDesktopPersistenceMigrations(storage: StorageLike | null = ge
 
   runMigrationStep(report, TAB_STORAGE_KEY, () => migrateTabs(storage, report))
   runMigrationStep(report, ACTIVE_SETTINGS_TAB_STORAGE_KEY, () => migrateActiveSettingsTab(storage, report))
+  runMigrationStep(report, LEGACY_VOICE_INPUT_DEVICE_STORAGE_KEY, () => removeRetiredVoiceInputKeys(storage, report))
   runMigrationStep(report, SESSION_RUNTIME_STORAGE_KEY, () => migrateSessionRuntime(storage, report))
   runMigrationStep(report, THEME_STORAGE_KEY, () =>
     migrateThemeKey(storage, THEME_STORAGE_KEY, THEME_MODES, report))

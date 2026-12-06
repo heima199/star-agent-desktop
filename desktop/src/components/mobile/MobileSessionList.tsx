@@ -22,6 +22,7 @@ import type { MobileSessionGroup, MobileSessionGroupId } from './mobileSessionGr
 
 const GROUP_LABEL_KEYS: Record<MobileSessionGroupId, TranslationKey> = {
   attention: 'mobile.group.attention',
+  pinned: 'sidebar.taskGroup.pinned',
   running: 'sidebar.taskGroup.running',
   today: 'sidebar.taskGroup.today',
   yesterday: 'sidebar.taskGroup.yesterday',

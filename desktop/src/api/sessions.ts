@@ -25,11 +25,6 @@ export type ProjectSessionHistoryResponse = {
   sessions: SessionListItem[]
   nextCursor: string | null
 }
-export type PetSessionRuntimeStatus = 'waiting' | 'failed' | 'review' | 'running' | 'idle'
-export type SessionChatStatusResponse = {
-  state: 'idle' | 'thinking' | 'compacting' | 'tool_executing'
-  activityState: PetSessionRuntimeStatus
-}
 /** One entry per session that is working or waiting right now; idle sessions are absent. */
 export type LiveSessionActivity = {
   id: string
@@ -533,10 +528,6 @@ export const sessionsApi = {
 
   getLiveStatus(signal?: AbortSignal) {
     return api.get<{ sessions: LiveSessionActivity[] }>('/api/sessions/live-status', { signal })
-  },
-
-  getChatStatus(sessionId: string, signal?: AbortSignal) {
-    return api.get<SessionChatStatusResponse>(`/api/sessions/${sessionId}/chat/status`, { signal })
   },
 
   getTrace(sessionId: string, options?: ApiRequestOptions, page?: { offset?: number; revisionToken?: string; scanCursor?: string }) {

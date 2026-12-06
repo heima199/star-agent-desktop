@@ -1,3 +1,4 @@
+import { resolveAppDataDir } from '../../../utils/appDataDir.js'
 import * as fs from 'node:fs/promises'
 import * as crypto from 'node:crypto'
 import type { Stats } from 'node:fs'
@@ -74,7 +75,7 @@ export function captureScheduledRunReadModelTarget(
   return {
     scope,
     sourcePath,
-    databasePath: join(scope, 'cc-haha', 'db', 'scheduled-runs-v1.sqlite'),
+    databasePath: join(resolveAppDataDir(scope), 'db', 'scheduled-runs-v1.sqlite'),
   }
 }
 

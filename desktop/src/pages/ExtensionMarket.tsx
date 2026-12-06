@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, PackageCheck, Server } from 'lucide-react'
+import { ArrowLeft, PackageCheck } from 'lucide-react'
 import { useTranslation } from '@/i18n'
 import { useUIStore } from '@/stores/uiStore'
 import { cx } from '@/lib/cx'
@@ -11,10 +11,9 @@ import { Market } from '@/pages/Market'
 import { InstalledSkills } from '@/pages/InstalledSkills'
 import { StarRecommend, starRecommendMatches } from '@/pages/star/market/StarRecommend'
 import { StarSkillsShelf } from '@/pages/star/market/StarSkillsShelf'
-import { openSettings } from '@/pages/star/market/marketActions'
 import { useStarStore } from '@/stores/starStore'
 
-/** STAR 首推 heads the 插件 catalog and answers its search box; nothing is shown for a search it has no match for. */
+/** STAR's picks head the 插件 catalog and answer its search box; nothing is shown for a search they have no match for. */
 const starPart = (query: string) => (starRecommendMatches(query) ? <StarRecommend query={query} /> : null)
 
 export function ExtensionMarket() {
@@ -63,13 +62,6 @@ export function ExtensionMarket() {
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <SegmentedControl label={t('extensions.sections')} value={section} onChange={setSection} items={[{ value: 'plugins', label: t('extensions.plugins') }, { value: 'skills', label: t('extensions.skills') }]} />
-          {/* MCP servers are managed in Settings; the 插件 section links there
-              rather than keeping a second editor for the same config. */}
-          {section === 'plugins' ? (
-            <Button size="base" variant="ghost" icon={<Server size={14} strokeWidth={1.75} aria-hidden="true" />} onClick={() => openSettings('mcp')}>
-              {t('settings.tab.mcp')}
-            </Button>
-          ) : null}
           <Button size="base" variant="secondary" icon={managing ? <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" /> : <PackageCheck size={14} strokeWidth={1.75} aria-hidden="true" />} onClick={() => setManaging(value => !value)}>
             {managing ? t('extensions.browse') : myLabel}
           </Button>

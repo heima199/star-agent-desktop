@@ -18,13 +18,6 @@ const DEFAULT_PET_PREFERENCES = {
   lastSessionId: null,
 }
 
-const DEFAULT_VOICE_INPUT_PREFERENCES = {
-  enabled: true,
-  providerId: 'sensevoice-local',
-  language: 'auto',
-  downloadSource: 'auto',
-}
-
 async function setup() {
   tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'desktop-ui-preferences-'))
   originalConfigDir = process.env.CLAUDE_CONFIG_DIR
@@ -58,7 +51,7 @@ function makeRequest(
 }
 
 async function readDesktopUiFile(): Promise<Record<string, unknown>> {
-  const raw = await fs.readFile(path.join(tmpDir, 'cc-haha', 'desktop-ui.json'), 'utf-8')
+  const raw = await fs.readFile(path.join(tmpDir, 'star-agent', 'desktop-ui.json'), 'utf-8')
   return JSON.parse(raw) as Record<string, unknown>
 }
 
@@ -75,13 +68,12 @@ describe('DesktopUiPreferencesService', () => {
     expect(result.preferences).toEqual({
       schemaVersion: 6,
       profile: {
-        displayName: 'cc-haha',
+        displayName: '',
         subtitle: 'STAR',
         avatarFile: null,
         avatarUpdatedAt: null,
       },
       pet: DEFAULT_PET_PREFERENCES,
-      voiceInput: DEFAULT_VOICE_INPUT_PREFERENCES,
       projectDisplayNames: {},
       sidebar: {
         projectOrder: [],
@@ -93,10 +85,46 @@ describe('DesktopUiPreferencesService', () => {
     })
   })
 
-  test('normalizes old schema files and preserves unknown fields when updating sidebar preferences', async () => {
-    await fs.mkdir(path.join(tmpDir, 'cc-haha'), { recursive: true })
+  // 「全局不允许出现 github.com/NanmiCoder/cc-haha 和 cc-haha 的标识」: older builds
+  // wrote the upstream project's name and repository into desktop-ui.json as the
+  // profile defaults, and 使用统计 and its share image kept showing them.
+  test('reads the upstream defaults older builds stored as an unnamed profile', async () => {
+    await fs.mkdir(path.join(tmpDir, 'star-agent'), { recursive: true })
     await fs.writeFile(
-      path.join(tmpDir, 'cc-haha', 'desktop-ui.json'),
+      path.join(tmpDir, 'star-agent', 'desktop-ui.json'),
+      JSON.stringify({
+        schemaVersion: 6,
+        profile: { displayName: 'cc-haha', subtitle: 'github.com/NanmiCoder/cc-haha', avatarFile: null, avatarUpdatedAt: null },
+      }),
+      'utf-8',
+    )
+
+    const { preferences } = await new DesktopUiPreferencesService().readPreferences()
+
+    expect(preferences.profile).toEqual({ displayName: '', subtitle: 'STAR', avatarFile: null, avatarUpdatedAt: null })
+  })
+
+  test('keeps a name and link the user chose, and clears the upstream link written with a scheme', async () => {
+    await fs.mkdir(path.join(tmpDir, 'star-agent'), { recursive: true })
+    const write = (profile: Record<string, unknown>) => fs.writeFile(
+      path.join(tmpDir, 'star-agent', 'desktop-ui.json'),
+      JSON.stringify({ schemaVersion: 6, profile: { avatarFile: null, avatarUpdatedAt: null, ...profile } }),
+      'utf-8',
+    )
+
+    await write({ displayName: 'Ada', subtitle: 'github.com/ada/notes' })
+    expect((await new DesktopUiPreferencesService().readPreferences()).preferences.profile)
+      .toMatchObject({ displayName: 'Ada', subtitle: 'github.com/ada/notes' })
+
+    await write({ displayName: 'Ada', subtitle: 'https://github.com/NanmiCoder/cc-haha/' })
+    expect((await new DesktopUiPreferencesService().readPreferences()).preferences.profile)
+      .toMatchObject({ displayName: 'Ada', subtitle: 'STAR' })
+  })
+
+  test('normalizes old schema files and preserves unknown fields when updating sidebar preferences', async () => {
+    await fs.mkdir(path.join(tmpDir, 'star-agent'), { recursive: true })
+    await fs.writeFile(
+      path.join(tmpDir, 'star-agent', 'desktop-ui.json'),
       JSON.stringify({
         schemaVersion: 4,
         futureField: { keep: true },
@@ -131,13 +159,12 @@ describe('DesktopUiPreferencesService', () => {
       schemaVersion: 6,
       futureField: { keep: true },
       profile: {
-        displayName: 'cc-haha',
+        displayName: '',
         subtitle: 'STAR',
         avatarFile: null,
         avatarUpdatedAt: null,
       },
       pet: DEFAULT_PET_PREFERENCES,
-      voiceInput: DEFAULT_VOICE_INPUT_PREFERENCES,
       projectDisplayNames: {
         '/workspace/alpha': 'Alpha project',
       },
@@ -153,13 +180,12 @@ describe('DesktopUiPreferencesService', () => {
       schemaVersion: 6,
       futureField: { keep: true },
       profile: {
-        displayName: 'cc-haha',
+        displayName: '',
         subtitle: 'STAR',
         avatarFile: null,
         avatarUpdatedAt: null,
       },
       pet: DEFAULT_PET_PREFERENCES,
-      voiceInput: DEFAULT_VOICE_INPUT_PREFERENCES,
       projectDisplayNames: {
         '/workspace/alpha': 'Alpha project',
       },
@@ -175,16 +201,16 @@ describe('DesktopUiPreferencesService', () => {
   })
 
   test('quarantines corrupt desktop-ui.json and reports defaults as missing', async () => {
-    await fs.mkdir(path.join(tmpDir, 'cc-haha'), { recursive: true })
-    await fs.writeFile(path.join(tmpDir, 'cc-haha', 'desktop-ui.json'), '{bad json', 'utf-8')
+    await fs.mkdir(path.join(tmpDir, 'star-agent'), { recursive: true })
+    await fs.writeFile(path.join(tmpDir, 'star-agent', 'desktop-ui.json'), '{bad json', 'utf-8')
 
     const service = new DesktopUiPreferencesService()
     const result = await service.readPreferences()
-    const files = await fs.readdir(path.join(tmpDir, 'cc-haha'))
+    const files = await fs.readdir(path.join(tmpDir, 'star-agent'))
 
     expect(result.exists).toBe(false)
     expect(result.preferences.sidebar.hiddenProjects).toEqual([])
-    expect(result.preferences.profile.displayName).toBe('cc-haha')
+    expect(result.preferences.profile.displayName).toBe('')
     expect(result.preferences.pet).toEqual(DEFAULT_PET_PREFERENCES)
     expect(result.preferences.projectDisplayNames).toEqual({})
     expect(files.some((name) => name.startsWith('desktop-ui.json.invalid-'))).toBe(true)
@@ -260,9 +286,9 @@ describe('DesktopUiPreferencesService', () => {
   })
 
   test('normalizes invalid pet preferences while preserving unrelated fields', async () => {
-    await fs.mkdir(path.join(tmpDir, 'cc-haha'), { recursive: true })
+    await fs.mkdir(path.join(tmpDir, 'star-agent'), { recursive: true })
     await fs.writeFile(
-      path.join(tmpDir, 'cc-haha', 'desktop-ui.json'),
+      path.join(tmpDir, 'star-agent', 'desktop-ui.json'),
       JSON.stringify({
         schemaVersion: 3,
         futureField: { keep: true },
@@ -302,7 +328,7 @@ describe('DesktopUiPreferencesService', () => {
     })
     const current = await readDesktopUiFile()
     await fs.writeFile(
-      path.join(tmpDir, 'cc-haha', 'desktop-ui.json'),
+      path.join(tmpDir, 'star-agent', 'desktop-ui.json'),
       JSON.stringify({ ...current, futureField: { keep: true } }),
       'utf-8',
     )
@@ -374,9 +400,9 @@ describe('DesktopUiPreferencesService', () => {
   })
 
   test('migrates a schema-3 pet to a hidden task panel while preserving other and unknown fields', async () => {
-    await fs.mkdir(path.join(tmpDir, 'cc-haha'), { recursive: true })
+    await fs.mkdir(path.join(tmpDir, 'star-agent'), { recursive: true })
     await fs.writeFile(
-      path.join(tmpDir, 'cc-haha', 'desktop-ui.json'),
+      path.join(tmpDir, 'star-agent', 'desktop-ui.json'),
       JSON.stringify({
         schemaVersion: 3,
         futureField: { keep: true },
@@ -414,9 +440,9 @@ describe('DesktopUiPreferencesService', () => {
   })
 
   test('patches pet preferences without downgrading future schema or sibling fields', async () => {
-    await fs.mkdir(path.join(tmpDir, 'cc-haha'), { recursive: true })
+    await fs.mkdir(path.join(tmpDir, 'star-agent'), { recursive: true })
     await fs.writeFile(
-      path.join(tmpDir, 'cc-haha', 'desktop-ui.json'),
+      path.join(tmpDir, 'star-agent', 'desktop-ui.json'),
       JSON.stringify({
         schemaVersion: 99,
         futureRoot: { keep: 'root' },
@@ -500,7 +526,6 @@ describe('DesktopUiPreferencesService', () => {
         avatarUpdatedAt: null,
       },
       pet: DEFAULT_PET_PREFERENCES,
-      voiceInput: DEFAULT_VOICE_INPUT_PREFERENCES,
       projectDisplayNames: {},
       sidebar: {
         projectOrder: [],
@@ -541,21 +566,21 @@ describe('DesktopUiPreferencesService', () => {
     expect(after.profile.avatarFile).toBe('profile/avatar.png')
     expect(typeof after.profile.avatarUpdatedAt).toBe('string')
 
-    const avatar = await fs.readFile(path.join(tmpDir, 'cc-haha', 'profile', 'avatar.png'))
+    const avatar = await fs.readFile(path.join(tmpDir, 'star-agent', 'profile', 'avatar.png'))
     expect([...avatar]).toEqual([137, 80, 78, 71])
   })
 
   test('clears only managed profile avatar files', async () => {
     const service = new DesktopUiPreferencesService()
     await service.updateProfileAvatar(new Uint8Array([137, 80, 78, 71]), 'image/png')
-    await fs.writeFile(path.join(tmpDir, 'cc-haha', 'profile', 'local-note.txt'), 'keep me', 'utf-8')
+    await fs.writeFile(path.join(tmpDir, 'star-agent', 'profile', 'local-note.txt'), 'keep me', 'utf-8')
 
     const after = await service.clearProfileAvatar()
 
     expect(after.profile.avatarFile).toBeNull()
     expect(after.profile.avatarUpdatedAt).toBeNull()
-    await expect(fs.readFile(path.join(tmpDir, 'cc-haha', 'profile', 'avatar.png'))).rejects.toThrow()
-    await expect(fs.readFile(path.join(tmpDir, 'cc-haha', 'profile', 'local-note.txt'), 'utf-8')).resolves.toBe('keep me')
+    await expect(fs.readFile(path.join(tmpDir, 'star-agent', 'profile', 'avatar.png'))).rejects.toThrow()
+    await expect(fs.readFile(path.join(tmpDir, 'star-agent', 'profile', 'local-note.txt'), 'utf-8')).resolves.toBe('keep me')
   })
 
   test('rejects unsupported or oversized profile avatars', async () => {
@@ -588,13 +613,12 @@ describe('desktop UI preferences API', () => {
       preferences: {
         schemaVersion: 6,
         profile: {
-          displayName: 'cc-haha',
+          displayName: '',
           subtitle: 'STAR',
           avatarFile: null,
           avatarUpdatedAt: null,
         },
         pet: DEFAULT_PET_PREFERENCES,
-        voiceInput: DEFAULT_VOICE_INPUT_PREFERENCES,
         projectDisplayNames: {},
         sidebar: {
           projectOrder: ['/workspace/beta', '/workspace/alpha'],
@@ -616,13 +640,12 @@ describe('desktop UI preferences API', () => {
       preferences: {
         schemaVersion: 6,
         profile: {
-          displayName: 'cc-haha',
+          displayName: '',
           subtitle: 'STAR',
           avatarFile: null,
           avatarUpdatedAt: null,
         },
         pet: DEFAULT_PET_PREFERENCES,
-        voiceInput: DEFAULT_VOICE_INPUT_PREFERENCES,
         projectDisplayNames: {},
         sidebar: {
           projectOrder: ['/workspace/beta', '/workspace/alpha'],
@@ -953,21 +976,31 @@ describe('desktop UI preferences API', () => {
   })
 })
 
-describe('DesktopUiPreferencesService voiceInput section', () => {
+// 语音输入已移除：旧版本写进 desktop-ui.json 的 voiceInput 一段不再被声明、校验或补默认值，
+// 只作为未知字段原样保留（降级回旧版本时那段偏好仍在）；新安装根本不再写这一段。
+describe('DesktopUiPreferencesService retired voiceInput section', () => {
   beforeEach(setup)
   afterEach(teardown)
 
   async function writeDesktopUiFile(contents: Record<string, unknown>) {
-    await fs.mkdir(path.join(tmpDir, 'cc-haha'), { recursive: true })
-    await fs.writeFile(path.join(tmpDir, 'cc-haha', 'desktop-ui.json'), JSON.stringify(contents), 'utf-8')
+    await fs.mkdir(path.join(tmpDir, 'star-agent'), { recursive: true })
+    await fs.writeFile(path.join(tmpDir, 'star-agent', 'desktop-ui.json'), JSON.stringify(contents), 'utf-8')
   }
 
-  test('normalizes old schema files without voiceInput and preserves unknown fields', async () => {
+  test('normalizes old schema files that still carry the retired voiceInput section and keeps it verbatim', async () => {
+    // 旧版本（schema 6）写下的文件：用户关掉了语音输入、选了国内镜像，段里还有将来的字段。
+    const legacyVoiceInput = {
+      enabled: false,
+      providerId: 'sensevoice-local',
+      language: 'zh',
+      downloadSource: 'mirror',
+      futureVoiceField: { keep: 'voice' },
+    }
     await writeDesktopUiFile({
-      schemaVersion: 5,
+      schemaVersion: 6,
       futureField: { keep: true },
-      pet: { ...DEFAULT_PET_PREFERENCES, enabled: true },
       sidebar: { projectOrder: ['/workspace/alpha'] },
+      voiceInput: legacyVoiceInput,
     })
 
     const service = new DesktopUiPreferencesService()
@@ -976,130 +1009,48 @@ describe('DesktopUiPreferencesService voiceInput section', () => {
     expect(read.preferences).toMatchObject({
       schemaVersion: 6,
       futureField: { keep: true },
-      pet: { enabled: true },
-      voiceInput: DEFAULT_VOICE_INPUT_PREFERENCES,
+      voiceInput: legacyVoiceInput,
     })
 
-    const after = await service.updateVoiceInputPreferences({ enabled: true, language: 'zh' })
-
-    expect(after.voiceInput).toEqual({ enabled: true, providerId: 'sensevoice-local', language: 'zh', downloadSource: 'auto' })
-    expect(await readDesktopUiFile()).toMatchObject({
-      schemaVersion: 6,
-      futureField: { keep: true },
-      pet: { enabled: true },
-      sidebar: { projectOrder: ['/workspace/alpha'] },
-      voiceInput: { enabled: true, providerId: 'sensevoice-local', language: 'zh', downloadSource: 'auto' },
-    })
-  })
-
-  test('turns voice input on only where enabled was never saved; a saved false stays off', async () => {
-    // v0.6.8 shipped voice input off by default, and every write since then
-    // stores `enabled` explicitly. The new default must not override that.
-    await writeDesktopUiFile({
-      schemaVersion: 6,
-      sidebar: { projectOrder: ['/workspace/alpha'] },
-      voiceInput: { enabled: false, providerId: 'sensevoice-local', language: 'zh', downloadSource: 'auto' },
-    })
-    const service = new DesktopUiPreferencesService()
-    expect((await service.readPreferences()).preferences.voiceInput.enabled).toBe(false)
-
-    await service.updateSidebarPreferences({ pinnedProjects: ['/workspace/alpha'] })
-    await service.updateVoiceInputPreferences({ language: 'en' })
-    expect((await readDesktopUiFile()).voiceInput).toMatchObject({ enabled: false, language: 'en' })
-
-    // A section saved without the field, and a file with no section at all.
-    await writeDesktopUiFile({ schemaVersion: 6, voiceInput: { providerId: 'sensevoice-local', language: 'zh' } })
-    expect((await service.readPreferences()).preferences.voiceInput.enabled).toBe(true)
-    await writeDesktopUiFile({ schemaVersion: 5, sidebar: { projectOrder: [] } })
-    expect((await service.readPreferences()).preferences.voiceInput.enabled).toBe(true)
-  })
-
-  test('applies partial voice updates and keeps unknown voiceInput fields', async () => {
-    await writeDesktopUiFile({
-      schemaVersion: 6,
-      voiceInput: {
-        enabled: true,
-        providerId: 'cloud-x',
-        language: 'ja',
-        futureVoiceField: { keep: 'voice' },
-      },
-    })
-
-    const service = new DesktopUiPreferencesService()
-    const after = await service.updateVoiceInputPreferences({ language: 'ko' })
-
-    expect(after.voiceInput).toEqual({
-      enabled: true,
-      providerId: 'cloud-x',
-      language: 'ko',
-      downloadSource: 'auto',
-      futureVoiceField: { keep: 'voice' },
-    } as typeof after.voiceInput)
-    expect((await service.readPreferences()).preferences.voiceInput).toEqual(after.voiceInput)
-  })
-
-  test('reads a voiceInput section saved before the download source existed as auto', async () => {
-    await writeDesktopUiFile({
-      schemaVersion: 6,
-      voiceInput: { enabled: true, providerId: 'sensevoice-local', language: 'zh' },
-    })
-
-    const service = new DesktopUiPreferencesService()
-    expect((await service.readPreferences()).preferences.voiceInput).toEqual({
-      enabled: true,
-      providerId: 'sensevoice-local',
-      language: 'zh',
-      downloadSource: 'auto',
-    })
-
-    const after = await service.updateVoiceInputPreferences({ downloadSource: 'mirror' })
-    expect(after.voiceInput).toEqual({ enabled: true, providerId: 'sensevoice-local', language: 'zh', downloadSource: 'mirror' })
-    expect((await readDesktopUiFile()).voiceInput).toEqual(after.voiceInput)
-  })
-
-  test('replaces malformed voiceInput values with defaults', async () => {
-    await writeDesktopUiFile({
-      schemaVersion: 6,
-      voiceInput: { enabled: 'yes', providerId: '   ', language: 'fr', downloadSource: 'npmmirror' },
-    })
-
-    const service = new DesktopUiPreferencesService()
-    expect((await service.readPreferences()).preferences.voiceInput).toEqual(DEFAULT_VOICE_INPUT_PREFERENCES)
-
-    await writeDesktopUiFile({ schemaVersion: 6, voiceInput: 'garbage' })
-    expect((await service.readPreferences()).preferences.voiceInput).toEqual(DEFAULT_VOICE_INPUT_PREFERENCES)
-
-    const after = await service.updateVoiceInputPreferences({ enabled: 1, providerId: 'x'.repeat(200), language: 'zh' })
-    expect(after.voiceInput).toEqual({ ...DEFAULT_VOICE_INPUT_PREFERENCES, language: 'zh' })
-  })
-
-  test('other preference updates keep the saved voiceInput section', async () => {
-    const service = new DesktopUiPreferencesService()
-    await service.updateVoiceInputPreferences({ enabled: true, language: 'en' })
-
-    await service.updatePetPreferences({ enabled: true })
+    // 其余每一种偏好写入都不碰这一段。
     await service.updateSidebarPreferences({ pinnedProjects: ['/workspace/alpha'] })
     await service.updateProfilePreferences({ displayName: 'Operator' })
     await service.updateProjectDisplayName({ projectKey: '/workspace/alpha', displayName: 'Alpha' })
+    await service.updatePetPreferences({ enabled: true })
     await service.clearProfileAvatar()
 
-    expect((await readDesktopUiFile()).voiceInput).toEqual({
-      enabled: true,
-      providerId: 'sensevoice-local',
-      language: 'en',
-      downloadSource: 'auto',
+    expect(await readDesktopUiFile()).toMatchObject({
+      schemaVersion: 6,
+      futureField: { keep: true },
+      sidebar: { projectOrder: ['/workspace/alpha'], pinnedProjects: ['/workspace/alpha'] },
+      profile: { displayName: 'Operator' },
+      pet: { enabled: true },
+      projectDisplayNames: { '/workspace/alpha': 'Alpha' },
+      voiceInput: legacyVoiceInput,
     })
   })
 
-  test('keeps a newer schemaVersion while filling in voiceInput defaults', async () => {
+  test('no longer repairs a malformed voiceInput section or fills in defaults for a missing one', async () => {
+    await writeDesktopUiFile({ schemaVersion: 6, voiceInput: 'garbage' })
+    const service = new DesktopUiPreferencesService()
+    expect((await service.readPreferences()).preferences.voiceInput).toBe('garbage')
+
+    await writeDesktopUiFile({ schemaVersion: 5, sidebar: { projectOrder: [] } })
+    expect((await service.readPreferences()).preferences).not.toHaveProperty('voiceInput')
+    await service.updateSidebarPreferences({ pinnedProjects: [] })
+    expect(await readDesktopUiFile()).not.toHaveProperty('voiceInput')
+  })
+
+  test('keeps a newer schemaVersion without adding a voiceInput section', async () => {
     await writeDesktopUiFile({ schemaVersion: 99, futureField: 1 })
 
     const read = await new DesktopUiPreferencesService().readPreferences()
 
-    expect(read.preferences).toMatchObject({
-      schemaVersion: 99,
-      futureField: 1,
-      voiceInput: DEFAULT_VOICE_INPUT_PREFERENCES,
-    })
+    expect(read.preferences).toMatchObject({ schemaVersion: 99, futureField: 1 })
+    expect(read.preferences).not.toHaveProperty('voiceInput')
+  })
+
+  test('has no voice input write path any more', () => {
+    expect('updateVoiceInputPreferences' in DesktopUiPreferencesService.prototype).toBe(false)
   })
 })

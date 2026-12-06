@@ -46,7 +46,6 @@ const SETTINGS_TABS = [
   'providers',
   'activity',
   'general',
-  'voice',
   'h5Access',
   'adapters',
   'terminal',
@@ -55,7 +54,6 @@ const SETTINGS_TABS = [
   'skills',
   'memory',
   'plugins',
-  'pets',
   'computerUse',
   'diagnostics',
   'about',
@@ -111,6 +109,8 @@ function getStoredSettingsTab(): SettingsTab {
     // The retired Trace entry; its capture toggle now lives under General.
     // persistenceMigrations rewrites it at startup — this is the second guard.
     if (stored === 'trace') return 'general'
+    // 已移除的桌宠标签（'pets'）与语音输入标签（'voice'）都没有接替页面，直接落到
+    // 下面的默认值；persistenceMigrations 会在启动时清掉它们，这里同样是第二道保险。
   } catch { /* localStorage unavailable */ }
   return 'providers'
 }
@@ -178,11 +178,9 @@ export function initializeTheme() {
 
   stopSystemAppearanceWatch?.()
   stopSystemAppearanceWatch = subscribeSystemAppearance((appearance) => {
-    // Read the preference from storage rather than this window's store. The
-    // pet window runs the same bootstrap with its own store instance over one
-    // shared localStorage, so after the main window changes the setting its
-    // in-memory copy is stale — and acting on it here would
-    // write the user's choice straight back out.
+    // 从 storage 读偏好，而不是读本窗口的 store。同一个 localStorage 下可能还有
+    // 别的窗口或标签页（例如同时打开的多个 H5 页面）各自持有 store 实例；
+    // 另一处改了设置后，这里的内存副本就过期了，照它行事会把用户的选择原样写回去。
     if (!readStoredFollowSystemTheme()) return
     const lightTheme = readStoredLightTheme()
     const darkTheme = readStoredDarkTheme()
@@ -244,7 +242,6 @@ export type SettingsTab =
   | 'providers'
   | 'activity'
   | 'general'
-  | 'voice'
   | 'h5Access'
   | 'adapters'
   | 'terminal'
@@ -253,7 +250,6 @@ export type SettingsTab =
   | 'skills'
   | 'memory'
   | 'plugins'
-  | 'pets'
   | 'computerUse'
   | 'diagnostics'
   | 'about'

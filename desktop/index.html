@@ -39,11 +39,6 @@
     <link rel="icon" href="/app-icon.png" type="image/png" />
     <!-- Fonts are self-hosted in /fonts/ and declared via @font-face in globals.css -->
     <script>
-      if (new URLSearchParams(window.location.search).get('petWindow') === '1') {
-        document.documentElement.dataset.windowKind = 'pet'
-      }
-    </script>
-    <script>
       /*
         Resolve the theme synchronously, before any stylesheet is parsed.
         The app bundle loads as a module and only reaches initializeTheme()
@@ -58,10 +53,10 @@
           var read = function (key) {
             try { return window.localStorage.getItem(key) } catch (_) { return null }
           }
-          // The six palettes, split by ground. Keep in step with
+          // The seven palettes, split by ground. Keep in step with
           // LIGHT_THEME_MODES / DARK_THEME_MODES in src/types/settings.ts.
           var LIGHT = ['white', 'paper', 'warm-classic', 'celadon']
-          var DARK = ['dark', 'ink-blue']
+          var DARK = ['dark', 'black', 'ink-blue']
           var has = function (list, value) { return list.indexOf(value) !== -1 }
           var isDark = function (value) { return has(DARK, value) }
           // Mirrors THEME_BACKGROUNDS in src/theme/systemAppearance.ts; the
@@ -72,7 +67,8 @@
             paper: '#FBF9F4',
             'warm-classic': '#F6F0E1',
             celadon: '#F5F8F5',
-            dark: '#121212',
+            dark: '#191919',
+            black: '#121212',
             'ink-blue': '#1A1D24'
           }
           var paintBrowserChrome = function (value) {
@@ -81,13 +77,14 @@
           }
 
           var stored = read('cc-haha-theme')
-          // STAR ships one light and one dark palette; older keys fold onto them.
-          var theme = isDark(stored) ? 'dark' : 'white'
+          // STAR ships 浅色, 深色 (the default) and 纯黑. Older light keys fold
+          // onto 浅色; older dark keys, an unknown value and a fresh install
+          // land on 深色.
+          var theme = has(LIGHT, stored) ? 'white' : stored === 'black' ? 'black' : 'dark'
 
           var followRaw = read('cc-haha-follow-system-theme')
-          // Unset means: new install follows the system, existing install
-          // (recognised by having a stored theme) keeps its fixed pick.
-          var follow = followRaw === '1' || (followRaw !== '0' && stored === null)
+          // Only an explicit opt-in follows the system.
+          var follow = followRaw === '1'
 
           if (follow) {
             var lightTheme = 'white'
@@ -109,7 +106,7 @@
           // still applies the user's stored choice rather than flashing white.
           document.documentElement.setAttribute('data-theme', theme || 'white')
           document.documentElement.style.colorScheme =
-            (theme === 'dark' || theme === 'ink-blue') ? 'dark' : 'light'
+            (theme === 'dark' || theme === 'black' || theme === 'ink-blue') ? 'dark' : 'light'
         }
       })()
     </script>
@@ -126,11 +123,9 @@
       html[data-theme="paper"] { background: #FBF9F4; }
       html[data-theme="warm-classic"] { background: #F6F0E1; }
       html[data-theme="celadon"] { background: #F5F8F5; }
-      html[data-theme="dark"] { background: #121212; }
+      html[data-theme="dark"] { background: #191919; }
+      html[data-theme="black"] { background: #121212; }
       html[data-theme="ink-blue"] { background: #1A1D24; }
-      html[data-window-kind="pet"],
-      html[data-window-kind="pet"] body,
-      html[data-window-kind="pet"] #root { background: transparent !important; }
       html, body, #root { min-height: 100%; margin: 0; }
     </style>
     <script>

@@ -106,13 +106,13 @@ function sampleInput(overrides?: Partial<CreateProviderInput>): CreateProviderIn
 
 /** Read the settings.json written to the temp config dir */
 async function readSettings(): Promise<Record<string, unknown>> {
-  const raw = await fs.readFile(path.join(tmpDir, 'cc-haha', 'settings.json'), 'utf-8')
+  const raw = await fs.readFile(path.join(tmpDir, 'star-agent', 'settings.json'), 'utf-8')
   return JSON.parse(raw) as Record<string, unknown>
 }
 
 /** Read the providers.json written to the temp config dir */
 async function readProvidersConfig(): Promise<Record<string, unknown>> {
-  const raw = await fs.readFile(path.join(tmpDir, 'cc-haha', 'providers.json'), 'utf-8')
+  const raw = await fs.readFile(path.join(tmpDir, 'star-agent', 'providers.json'), 'utf-8')
   return JSON.parse(raw) as Record<string, unknown>
 }
 
@@ -244,12 +244,12 @@ describe('ProviderService', () => {
     })
 
     test('should recover from a malformed providers index after an upgrade', async () => {
-      await fs.mkdir(path.join(tmpDir, 'cc-haha'), { recursive: true })
-      await fs.writeFile(path.join(tmpDir, 'cc-haha', 'providers.json'), '{not json', 'utf-8')
+      await fs.mkdir(path.join(tmpDir, 'star-agent'), { recursive: true })
+      await fs.writeFile(path.join(tmpDir, 'star-agent', 'providers.json'), '{not json', 'utf-8')
 
       const svc = new ProviderService()
       const result = await svc.listProviders()
-      const files = await fs.readdir(path.join(tmpDir, 'cc-haha'))
+      const files = await fs.readdir(path.join(tmpDir, 'star-agent'))
 
       expect(result).toEqual({
         providers: [],
@@ -260,13 +260,13 @@ describe('ProviderService', () => {
     })
 
     test('should normalize a legacy activeProviderId field', async () => {
-      await fs.mkdir(path.join(tmpDir, 'cc-haha'), { recursive: true })
+      await fs.mkdir(path.join(tmpDir, 'star-agent'), { recursive: true })
       const provider = {
         id: 'legacy-provider',
         ...sampleInput({ name: 'Legacy Provider' }),
       }
       await fs.writeFile(
-        path.join(tmpDir, 'cc-haha', 'providers.json'),
+        path.join(tmpDir, 'star-agent', 'providers.json'),
         JSON.stringify({ activeProviderId: provider.id, providers: [provider] }),
         'utf-8',
       )
@@ -341,7 +341,7 @@ describe('ProviderService', () => {
       const svc = new ProviderService()
       await svc.addProvider(sampleInput())
 
-      await expect(fs.readFile(path.join(tmpDir, 'cc-haha', 'settings.json'), 'utf-8')).rejects.toThrow()
+      await expect(fs.readFile(path.join(tmpDir, 'star-agent', 'settings.json'), 'utf-8')).rejects.toThrow()
     })
 
     test('custom providers keep thinking compatibility without narrowing CLI effort', async () => {
@@ -595,9 +595,9 @@ describe('ProviderService', () => {
 
     describe('ChatGPT Official provider metadata', () => {
       test('normalizes the built-in ChatGPT provider as an active provider id', async () => {
-        await fs.mkdir(path.join(tmpDir, 'cc-haha'), { recursive: true })
+        await fs.mkdir(path.join(tmpDir, 'star-agent'), { recursive: true })
         await fs.writeFile(
-          path.join(tmpDir, 'cc-haha', 'providers.json'),
+          path.join(tmpDir, 'star-agent', 'providers.json'),
           JSON.stringify({ activeId: 'openai-official', providers: [] }),
           'utf-8',
         )
@@ -702,7 +702,7 @@ describe('ProviderService', () => {
         const env = settings.env as Record<string, string>
         expect(env.CC_HAHA_OPENAI_OAUTH_PROVIDER).toBe('1')
         expect(env.OPENAI_CODEX_OAUTH_FILE).toBe(
-          path.join(tmpDir, 'cc-haha', 'openai-oauth.json'),
+          path.join(tmpDir, 'star-agent', 'openai-oauth.json'),
         )
         expect(env.ANTHROPIC_MODEL).toBe('gpt-6-sol')
         expect(env.ANTHROPIC_DEFAULT_HAIKU_MODEL).toBe('gpt-6-luna')
@@ -748,7 +748,7 @@ describe('ProviderService', () => {
         const env = settings.env as Record<string, string>
         expect(env.CC_HAHA_OPENAI_OAUTH_PROVIDER).toBe('1')
         expect(env.OPENAI_CODEX_OAUTH_FILE).toBe(
-          path.join(tmpDir, 'cc-haha', 'openai-oauth.json'),
+          path.join(tmpDir, 'star-agent', 'openai-oauth.json'),
         )
         expect(env.ANTHROPIC_BASE_URL).toBeUndefined()
         expect(env.ANTHROPIC_API_KEY).toBeUndefined()
@@ -756,9 +756,9 @@ describe('ProviderService', () => {
       })
 
       test('auth status reports ChatGPT Official from the desktop OpenAI token file', async () => {
-        await fs.mkdir(path.join(tmpDir, 'cc-haha'), { recursive: true })
+        await fs.mkdir(path.join(tmpDir, 'star-agent'), { recursive: true })
         await fs.writeFile(
-          path.join(tmpDir, 'cc-haha', 'openai-oauth.json'),
+          path.join(tmpDir, 'star-agent', 'openai-oauth.json'),
           JSON.stringify({
             accessToken: 'openai-access',
             refreshToken: 'openai-refresh',
@@ -780,9 +780,9 @@ describe('ProviderService', () => {
       })
 
       test('auth status reports Claude Official from the desktop Claude token file', async () => {
-        await fs.mkdir(path.join(tmpDir, 'cc-haha'), { recursive: true })
+        await fs.mkdir(path.join(tmpDir, 'star-agent'), { recursive: true })
         await fs.writeFile(
-          path.join(tmpDir, 'cc-haha', 'oauth.json'),
+          path.join(tmpDir, 'star-agent', 'oauth.json'),
           JSON.stringify({
             accessToken: 'claude-access',
             refreshToken: 'claude-refresh',
@@ -830,9 +830,9 @@ describe('ProviderService', () => {
 
     describe('Grok Official provider metadata', () => {
       test('normalizes the built-in Grok provider and appends it to legacy provider order', async () => {
-        await fs.mkdir(path.join(tmpDir, 'cc-haha'), { recursive: true })
+        await fs.mkdir(path.join(tmpDir, 'star-agent'), { recursive: true })
         await fs.writeFile(
-          path.join(tmpDir, 'cc-haha', 'providers.json'),
+          path.join(tmpDir, 'star-agent', 'providers.json'),
           JSON.stringify({
             activeId: 'grok-official',
             providers: [],
@@ -881,7 +881,7 @@ describe('ProviderService', () => {
         expect(config.activeId).toBe('grok-official')
         expect(env.CC_HAHA_GROK_OAUTH_PROVIDER).toBe('1')
         expect(env.GROK_OAUTH_FILE).toBe(
-          path.join(tmpDir, 'cc-haha', 'grok-oauth.json'),
+          path.join(tmpDir, 'star-agent', 'grok-oauth.json'),
         )
         expect(env.ANTHROPIC_MODEL).toBe('grok-4.7')
         expect(env.ANTHROPIC_DEFAULT_HAIKU_MODEL).toBe('grok-4.7')
@@ -892,9 +892,9 @@ describe('ProviderService', () => {
       })
 
       test('auth status reports Grok Official from the isolated Grok token file', async () => {
-        await fs.mkdir(path.join(tmpDir, 'cc-haha'), { recursive: true })
+        await fs.mkdir(path.join(tmpDir, 'star-agent'), { recursive: true })
         await fs.writeFile(
-          path.join(tmpDir, 'cc-haha', 'grok-oauth.json'),
+          path.join(tmpDir, 'star-agent', 'grok-oauth.json'),
           JSON.stringify({
             accessToken: 'grok-access',
             refreshToken: 'grok-refresh',
@@ -952,9 +952,9 @@ describe('ProviderService', () => {
       })
 
       test('a CLI reading an index the startup migration has not rewritten yet gets account model ids', async () => {
-        await fs.mkdir(path.join(tmpDir, 'cc-haha'), { recursive: true })
+        await fs.mkdir(path.join(tmpDir, 'star-agent'), { recursive: true })
         await fs.writeFile(
-          path.join(tmpDir, 'cc-haha', 'providers.json'),
+          path.join(tmpDir, 'star-agent', 'providers.json'),
           JSON.stringify({
             schemaVersion: 7,
             activeId: 'deepseek-account',
@@ -989,7 +989,7 @@ describe('ProviderService', () => {
         expect(config.activeId).toBe('deepseek-account')
         expect(env.CC_HAHA_DEEPSEEK_OAUTH_PROVIDER).toBe('1')
         expect(env.DEEPSEEK_OAUTH_FILE).toBe(
-          path.join(tmpDir, 'cc-haha', 'deepseek-oauth.json'),
+          path.join(tmpDir, 'star-agent', 'deepseek-oauth.json'),
         )
         expect(env.ANTHROPIC_BASE_URL).toBe('https://api.deepseek.com/anthropic')
         for (const key of [
@@ -1019,7 +1019,7 @@ describe('ProviderService', () => {
         })
 
         await fs.writeFile(
-          path.join(tmpDir, 'cc-haha', 'deepseek-oauth.json'),
+          path.join(tmpDir, 'star-agent', 'deepseek-oauth.json'),
           JSON.stringify({
             token: 'dsh_test_account_token',
             issuer: 'https://platform.deepseek.com',
@@ -1602,8 +1602,8 @@ describe('ProviderService', () => {
         id: `saved-${presetId}`,
         ...sampleInput({ presetId, baseUrl, models: { main: model, haiku: model, sonnet: model, opus: model } }),
       }
-      await fs.mkdir(path.join(tmpDir, 'cc-haha'), { recursive: true })
-      await fs.writeFile(path.join(tmpDir, 'cc-haha', 'providers.json'), JSON.stringify({
+      await fs.mkdir(path.join(tmpDir, 'star-agent'), { recursive: true })
+      await fs.writeFile(path.join(tmpDir, 'star-agent', 'providers.json'), JSON.stringify({
         providers: [legacyProvider],
         activeId: legacyProvider.id,
       }))
@@ -1736,9 +1736,9 @@ describe('ProviderService', () => {
 
     test('should preserve existing settings.json fields on activation', async () => {
       // Pre-seed settings with an extra field
-      await fs.mkdir(path.join(tmpDir, 'cc-haha'), { recursive: true })
+      await fs.mkdir(path.join(tmpDir, 'star-agent'), { recursive: true })
       await fs.writeFile(
-        path.join(tmpDir, 'cc-haha', 'settings.json'),
+        path.join(tmpDir, 'star-agent', 'settings.json'),
         JSON.stringify({ theme: 'dark', env: { CUSTOM_VAR: 'keep-me' } }),
       )
 
@@ -1756,8 +1756,8 @@ describe('ProviderService', () => {
     })
 
     test('should recover malformed managed settings before activation sync', async () => {
-      await fs.mkdir(path.join(tmpDir, 'cc-haha'), { recursive: true })
-      await fs.writeFile(path.join(tmpDir, 'cc-haha', 'settings.json'), '{not json', 'utf-8')
+      await fs.mkdir(path.join(tmpDir, 'star-agent'), { recursive: true })
+      await fs.writeFile(path.join(tmpDir, 'star-agent', 'settings.json'), '{not json', 'utf-8')
 
       const svc = new ProviderService()
       const provider = await svc.addProvider(sampleInput())
@@ -1766,7 +1766,7 @@ describe('ProviderService', () => {
 
       const settings = await readSettings()
       const env = settings.env as Record<string, string>
-      const files = await fs.readdir(path.join(tmpDir, 'cc-haha'))
+      const files = await fs.readdir(path.join(tmpDir, 'star-agent'))
 
       expect(env.ANTHROPIC_BASE_URL).toBe('https://api.example.com')
       expect(files.some((name) => name.startsWith('settings.json.invalid-'))).toBe(true)
@@ -1816,8 +1816,8 @@ describe('ProviderService', () => {
     })
 
     async function writeGrant(file: string, value: Record<string, unknown>) {
-      await fs.mkdir(path.join(tmpDir, 'cc-haha'), { recursive: true })
-      await fs.writeFile(path.join(tmpDir, 'cc-haha', file), JSON.stringify(value), 'utf-8')
+      await fs.mkdir(path.join(tmpDir, 'star-agent'), { recursive: true })
+      await fs.writeFile(path.join(tmpDir, 'star-agent', file), JSON.stringify(value), 'utf-8')
     }
 
     async function writeOriginalSettingsAuth() {
@@ -4670,7 +4670,7 @@ describe('OpenCode Go preset request contract', () => {
         // Without this the gateway answers 400 MissingSessionID on every path.
         expect(calls[0].headers.get('x-opencode-session'), `${model} session`).toBe(SESSION_ID)
         // Identify as this client, never as a generic HTTP library or the CLI we fork.
-        expect(calls[0].headers.get('user-agent'), `${model} ua`).toMatch(/^cc-haha\//)
+        expect(calls[0].headers.get('user-agent'), `${model} ua`).toMatch(/^star-agent\//)
         expect(calls[0].headers.get('user-agent'), `${model} ua`).not.toContain('claude-cli/')
       }
     } finally {
@@ -4700,7 +4700,7 @@ describe('OpenCode Go preset request contract', () => {
       expect(calls[0].headers.get('x-goog-api-key')).toBe(apiKey)
       expect(calls[0].headers.get('authorization')).toBeNull()
       expect(calls[0].headers.get('x-opencode-session')).toBe(SESSION_ID)
-      expect(calls[0].headers.get('user-agent')).toMatch(/^cc-haha\//)
+      expect(calls[0].headers.get('user-agent')).toMatch(/^star-agent\//)
       expect(calls[0].body).toEqual({
         contents: [{ role: 'user', parts: [{ text: 'hello' }] }],
         generationConfig: { maxOutputTokens: 32 },
@@ -4928,7 +4928,7 @@ describe('OpenCode Go preset request contract', () => {
       expect(response.status).toBe(200)
       expect(calls[0].url).toBe('https://opencode.ai/zen/go/v1/chat/completions')
       expect(calls[0].headers.get('x-opencode-session')).toBeNull()
-      expect(calls[0].headers.get('user-agent') ?? '').not.toMatch(/^cc-haha\//)
+      expect(calls[0].headers.get('user-agent') ?? '').not.toMatch(/^star-agent\//)
     } finally {
       restore()
     }
@@ -5003,7 +5003,7 @@ describe('OpenCode Go preset request contract', () => {
         { 'user-agent': 'some-third-party-sdk/1.0', 'x-opencode-session': 'caller-supplied-bogus' },
       )
       expect(response.status).toBe(200)
-      expect(calls[0].headers.get('user-agent')).toMatch(/^cc-haha\//)
+      expect(calls[0].headers.get('user-agent')).toMatch(/^star-agent\//)
       expect(calls[0].headers.get('x-opencode-session')).toBe(SESSION_ID)
     } finally {
       restore()

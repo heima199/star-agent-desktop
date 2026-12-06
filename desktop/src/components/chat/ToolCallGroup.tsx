@@ -759,7 +759,7 @@ function AgentCallCard({
             </div>
           )}
           {!expanded && !outputSummary && !recentToolCalls.length && errorText && (
-            <div className="mt-0.5 truncate text-[12px] text-[var(--color-error)]">
+            <div className="mt-0.5 truncate text-[12px] text-[var(--color-text-secondary)]">
               {errorText}
             </div>
           )}
@@ -825,7 +825,7 @@ function AgentCallCard({
       {expanded && (
         <div className="pb-2.5 pl-[52px] pr-3">
           {errorText && (
-            <div className="mb-2 rounded-[var(--radius-md)] bg-[var(--color-error-container)] px-3 py-2 text-[12px] text-[var(--color-on-error-container)]">
+            <div className="mb-2 rounded-[var(--radius-md)] bg-[var(--color-surface-container)] px-3 py-2 text-[12px] text-[var(--color-text-secondary)]">
               {errorText}
             </div>
           )}
@@ -905,10 +905,10 @@ function AgentCallCard({
 }
 
 const AGENT_AVATAR_TONE: Record<AgentStatus, string> = {
-  starting: 'bg-[var(--color-info-container)] text-[var(--color-on-info-container)]',
-  running: 'bg-[var(--color-info-container)] text-[var(--color-on-info-container)]',
+  starting: 'bg-[var(--color-surface-container)] text-[var(--color-text-secondary)]',
+  running: 'bg-[var(--color-surface-container)] text-[var(--color-text-secondary)]',
   done: 'bg-[var(--color-success-container)] text-[var(--color-on-success-container)]',
-  failed: 'bg-[var(--color-error-container)] text-[var(--color-on-error-container)]',
+  failed: 'bg-[var(--color-surface-container)] text-[var(--color-text-secondary)]',
   stopped: 'bg-[var(--color-surface-container)] text-[var(--color-text-secondary)]',
 }
 
@@ -1126,12 +1126,12 @@ function getAgentStatusLabel(
 function getAgentStatusTone(status: AgentStatus): Tone {
   switch (status) {
     case 'failed':
-      return 'danger'
+      return 'neutral'
     case 'done':
       return 'success'
     case 'running':
     case 'starting':
-      return 'info'
+      return 'neutral'
     case 'stopped':
     default:
       return 'neutral'

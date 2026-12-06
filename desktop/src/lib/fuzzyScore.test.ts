@@ -41,9 +41,9 @@ describe('fuzzyScore', () => {
 
 describe('fuzzyFilter', () => {
   const projects = [
-    { label: 'NanmiCoder/MediaCrawler', path: '/Users/nanmi/workspace/myself_code/MediaCrawler' },
-    { label: 'cc-haha', path: '/Users/nanmi/workspace/myself_code/claude-code-haha' },
-    { label: '399-Union-Alpha-新模型', path: '/Users/nanmi/个人自媒体/399-Union-Alpha-新模型' },
+    { label: 'octo-org/MediaCrawler', path: '/Users/dev/workspace/myself_code/MediaCrawler' },
+    { label: 'cc-haha', path: '/Users/dev/workspace/myself_code/claude-code-haha' },
+    { label: '399-Union-Alpha-新模型', path: '/Users/dev/个人自媒体/399-Union-Alpha-新模型' },
   ]
   const keys = (p: (typeof projects)[number]) => [p.label, p.path]
 
@@ -59,7 +59,7 @@ describe('fuzzyFilter', () => {
 
   it('ranks better matches first while keeping non-matches out', () => {
     const result = fuzzyFilter(projects, 'media', keys)
-    expect(result.map((p) => p.label)).toEqual(['NanmiCoder/MediaCrawler'])
+    expect(result.map((p) => p.label)).toEqual(['octo-org/MediaCrawler'])
   })
 
   it('matches against any of the provided keys', () => {

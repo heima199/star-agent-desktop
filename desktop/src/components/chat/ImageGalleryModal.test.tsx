@@ -313,6 +313,80 @@ describe('ImageGalleryModal · closer look', () => {
   })
 })
 
+describe('ImageGalleryModal · wheel and toolbar', () => {
+  const percent = () => screen.getByRole('group', { name: 'Zoom controls' }).textContent?.match(/(\d+)%/)?.[1]
+
+  it('zooms with a plain wheel over the picture and keeps the page from scrolling', () => {
+    render(<ImageGalleryModal open images={gallery} activeIndex={0} onClose={() => {}} onSelect={() => {}} />)
+    const image = screen.getByRole('img', { name: 'a.png' })
+    const before = Number(percent())
+
+    const zoomIn = new WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true })
+    act(() => { image.dispatchEvent(zoomIn) })
+    expect(zoomIn.defaultPrevented).toBe(true)
+    const zoomed = Number(percent())
+    expect(zoomed).toBeGreaterThan(before)
+
+    act(() => { image.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true })) })
+    expect(Number(percent())).toBeLessThan(zoomed)
+  })
+
+  it('shares the zoom of the − / + buttons, so the wheel stops at the same limit', () => {
+    render(<ImageGalleryModal open images={images} activeIndex={0} onClose={() => {}} onSelect={() => {}} />)
+    const image = screen.getByRole('img', { name: 'a.png' })
+    const zoomIn = screen.getByRole('button', { name: 'Zoom in' })
+    for (let i = 0; i < 200 && !(zoomIn as HTMLButtonElement).disabled; i += 1) {
+      act(() => { image.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true })) })
+    }
+    expect(zoomIn).toBeDisabled()
+    const max = percent()
+    act(() => { image.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true })) })
+    expect(percent()).toBe(max)
+    expect(screen.getByRole('button', { name: 'Fit to window' })).toBeEnabled()
+  })
+
+  it('leaves a wheel over the toolbar alone', () => {
+    render(<ImageGalleryModal open images={gallery} activeIndex={0} onClose={() => {}} onSelect={() => {}} />)
+    const before = percent()
+    const event = new WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true })
+    act(() => { screen.getByRole('button', { name: 'Next image' }).dispatchEvent(event) })
+    expect(event.defaultPrevented).toBe(false)
+    expect(percent()).toBe(before)
+  })
+
+  it('keeps every control in the one bottom toolbar, none at the corners or edges', () => {
+    window.desktopHost = {
+      ...browserHost,
+      kind: 'electron',
+      isDesktop: true,
+      capabilities: { ...browserHost.capabilities, shell: true },
+    }
+    try {
+      render(<ImageGalleryModal open images={[{ ...gallery[0]!, path: '/Users/me/a.png' }, gallery[1]!]} activeIndex={0} onClose={() => {}} onSelect={() => {}} />)
+      // ZoomableImage's bottom row holds the zoom pill beside the gallery pill.
+      const toolbar = screen.getByRole('group', { name: 'Zoom controls' }).parentElement!
+      for (const name of ['Previous image', 'Next image', 'Open in system app', 'Zoom out', 'Zoom in', 'Fit to window', 'Download image', 'Close']) {
+        expect(toolbar).toContainElement(screen.getByRole('button', { name }))
+      }
+      expect(toolbar).toHaveTextContent('1 / 2')
+      expect(screen.getAllByRole('button').every((button) => toolbar.contains(button))).toBe(true)
+      expect(screen.getByRole('dialog').querySelector('.absolute')).toBeNull()
+    } finally {
+      Reflect.deleteProperty(window, 'desktopHost')
+    }
+  })
+
+  it('keeps the toolbar when the picture cannot load', () => {
+    const corrupt: GalleryImage = { src: '', name: 'corrupt.png', inline: { mediaType: 'image/png', data: 'invalid%%%' } }
+    const onClose = vi.fn()
+    render(<ImageGalleryModal open images={[corrupt, gallery[0]!]} activeIndex={0} onClose={onClose} onSelect={() => {}} />)
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(screen.getByText('1 / 2')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('ImageGalleryModal · open the original', () => {
   const openPath = vi.fn().mockResolvedValue(undefined)
   const desktop = () => {

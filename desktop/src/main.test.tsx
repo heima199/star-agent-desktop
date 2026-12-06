@@ -5,10 +5,15 @@ import { act, cleanup, screen } from '@testing-library/react'
 
 const mocks = vi.hoisted(() => ({
   runDesktopPersistenceMigrations: vi.fn(),
+  initWorkspacePersistence: vi.fn(),
 }))
 
 vi.mock('./lib/persistenceMigrations', () => ({
   runDesktopPersistenceMigrations: mocks.runDesktopPersistenceMigrations,
+}))
+
+vi.mock('./lib/workspace/persistenceBridge', () => ({
+  initWorkspacePersistence: mocks.initWorkspacePersistence,
 }))
 
 vi.mock('@xterm/xterm/css/xterm.css', () => ({}))
@@ -50,14 +55,28 @@ describe('desktop bootstrap', () => {
 
     expect(await screen.findByText('Auto boot app')).toBeInTheDocument()
     expect(mocks.runDesktopPersistenceMigrations).toHaveBeenCalledTimes(1)
+    expect(mocks.initWorkspacePersistence).toHaveBeenCalledTimes(1)
     expect(window.__CC_HAHA_BOOTSTRAPPED__).toBe(true)
   })
 
-  it('recognizes only the dedicated pet window query', async () => {
-    const { isPetWindowLocation } = await import('./main')
+  it('boots the main app for a leftover ?petWindow=1 address and keeps workspace persistence on', async () => {
+    // 桌宠窗口已移除：旧版本留下的 ?petWindow=1 地址不能再进入单独的宠物入口，
+    // 也不能像以前的宠物窗口那样跳过工作区持久化。
+    window.history.replaceState(null, '', '/?petWindow=1')
+    document.body.innerHTML = '<div id="root"></div>'
+    vi.resetModules()
+    try {
+      await act(async () => {
+        await import('./main')
+        await Promise.resolve()
+      })
 
-    expect(isPetWindowLocation('?petWindow=1')).toBe(true)
-    expect(isPetWindowLocation('?petWindow=0')).toBe(false)
+      expect(await screen.findByText('Auto boot app')).toBeInTheDocument()
+      expect(document.documentElement.dataset.windowKind).toBeUndefined()
+      expect(mocks.initWorkspacePersistence).toHaveBeenCalledTimes(1)
+    } finally {
+      window.history.replaceState(null, '', '/')
+    }
   })
 
   it('surfaces bootstrap failures in the root element', async () => {

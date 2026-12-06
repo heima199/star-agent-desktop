@@ -7,6 +7,7 @@
  * ~/.claude/scheduled_tasks_log.json.
  */
 
+import { resolveAppDataDir } from '../../utils/appDataDir.js'
 import * as fs from 'fs/promises'
 import { migrationMaintenance, waitForMigrationExit } from '../migrationMaintenance.js'
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
@@ -1146,7 +1147,7 @@ export class CronScheduler {
       return true
     }
 
-    const ccHahaDir = path.join(this.getConfigDir(), 'cc-haha')
+    const ccHahaDir = resolveAppDataDir(this.getConfigDir())
     if (existsSync(path.join(ccHahaDir, 'providers.json'))) {
       return true
     }
@@ -1176,7 +1177,7 @@ export class CronScheduler {
 
     try {
       const raw = readFileSync(
-        path.join(this.getConfigDir(), 'cc-haha', 'settings.json'),
+        path.join(resolveAppDataDir(this.getConfigDir()), 'settings.json'),
         'utf-8',
       )
       const parsed = JSON.parse(raw) as { env?: Record<string, string> }

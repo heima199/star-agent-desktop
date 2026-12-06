@@ -247,7 +247,6 @@ import { useSessionStore } from '../../stores/sessionStore'
 import { useTabStore } from '../../stores/tabStore'
 import { useUIStore } from '../../stores/uiStore'
 import { useStarStore } from '../../stores/starStore'
-import { useStarBrandStore } from '../../stores/starBrandStore'
 import { starApi } from '../../api/star'
 import {
   captureProjectDisplayNameHydrationRevision,
@@ -348,19 +347,10 @@ function makeDesktopUiPreferencesResponse({
       sidebar,
       projectDisplayNames,
       profile: {
-        displayName: 'cc-haha',
-        subtitle: 'github.com/NanmiCoder/cc-haha',
+        displayName: '',
+        subtitle: 'github.com/octo-org/octo-repo',
         avatarFile: null,
         avatarUpdatedAt: null,
-      },
-      pet: {
-        enabled: false,
-        selectedPetId: 'dada-code',
-        size: 144,
-        showTaskPanel: true,
-        collapsed: false,
-        motionEnabled: true,
-        lastSessionId: null,
       },
     },
   }
@@ -685,12 +675,31 @@ describe('Sidebar', () => {
   // The header answers to one name: the STAR wordmark. The upstream names must
   // not linger in the DOM, since a display-hidden copy still reaches screen
   // readers and in-page search.
-  it('renders one wordmark and it is the product name', () => {
+  // Claude 桌面端的顶栏（2026-12）：菜单、收起侧栏、后退 / 前进、Work / Code 两个图标；
+  // 品牌名和 logo 不再放在侧栏里。
+  // 字体和图标颜色对齐 Claude 桌面端：导航与会话标题亮白、中等字重，图标与文字同色。
+  it('draws nav entries and session titles in bright medium-weight type, like Claude desktop', () => {
+    useSessionStore.setState({ sessions: [makeSession('alpha-1', 'Alpha one', '/workspace/alpha', new Date().toISOString())] })
+    render(<Sidebar />)
+
+    const nav = screen.getByRole('button', { name: '搜索' })
+    expect(nav).toHaveClass('font-medium', 'text-[var(--color-text-primary)]')
+    expect(nav.querySelector('.sidebar-nav-icon')).toHaveClass('text-[var(--color-text-primary)]')
+    expect(screen.getByRole('button', { name: /Alpha one/ })).toHaveClass('font-medium', 'text-[var(--color-text-primary)]')
+  })
+
+  it('leads with the Claude-desktop title row instead of a wordmark', () => {
     render(<Sidebar />)
 
     const region = screen.getByTestId('sidebar-title-region')
-
-    expect(region).toHaveTextContent('STAR')
+    expect(within(region).getByTestId('sidebar-menu-button')).toBeInTheDocument()
+    expect(within(region).getByTestId('sidebar-collapse-button')).toBeInTheDocument()
+    // 还没有可以回去的标签页。
+    expect(within(region).getByTestId('sidebar-history-back')).toBeDisabled()
+    expect(within(region).getByTestId('sidebar-history-forward')).toBeDisabled()
+    expect(within(region).getAllByRole('radio').map((radio) => radio.getAttribute('aria-label'))).toEqual(['Work', 'Code'])
+    expect(within(region).queryByTestId('sidebar-brand-name')).toBeNull()
+    expect(region.querySelector('[data-testid="brand-seal"]')).toBeNull()
     expect(region).not.toHaveTextContent('cc-haha')
     expect(region).not.toHaveTextContent('Claude Code')
   })
@@ -719,10 +728,10 @@ describe('Sidebar', () => {
     expect(screen.getByText('beta')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Alpha newest/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Alpha hidden/ })).not.toBeInTheDocument()
-    // Rows span the full width (so the selected card does) and carry the
-    // indent themselves: `pl-8` lands the title on the project name's line.
-    expect(screen.getByRole('button', { name: /Alpha newest/ })).toHaveClass('pl-8')
-    expect(screen.getByTestId('sidebar-project-count-workspace-alpha')).toHaveTextContent('11')
+    // 行铺满整宽（选中卡片也是）；与 Claude 桌面端一致，会话标题与项目名左对齐，不再缩进。
+    expect(screen.getByRole('button', { name: /Alpha newest/ })).toHaveClass('pl-2')
+    // Claude-desktop style: project headers carry no session count.
+    expect(screen.queryByTestId('sidebar-project-count-workspace-alpha')).toBeNull()
     expect(screen.getByRole('button', { name: 'Collapse alpha' })).toHaveAttribute('data-state', 'open')
     expect(screen.getByTestId('sidebar-project-icon-workspace-alpha')).toHaveAttribute('data-icon-state', 'open')
 
@@ -1086,7 +1095,7 @@ describe('Sidebar', () => {
     const expandButton = screen.getByRole('button', { name: 'Expand display' })
     expect(expandButton).toHaveAttribute('aria-expanded', 'false')
     expect(expandButton.parentElement).toHaveClass('justify-start')
-    expect(expandButton).toHaveClass('text-[var(--color-text-tertiary)]', 'pl-8')
+    expect(expandButton).toHaveClass('text-[var(--color-text-tertiary)]', 'pl-2')
 
     fireEvent.click(expandButton)
 
@@ -2406,74 +2415,23 @@ describe('Sidebar', () => {
     expect(useUIStore.getState().sidebarOpen).toBe(false)
     expect(screen.getByRole('complementary')).toHaveAttribute('data-state', 'closed')
     expect(screen.getByTestId('sidebar-expand-button')).toHaveClass('sidebar-toggle-button--collapsed')
-    expect(screen.getByTestId('sidebar-search-button')).toHaveAttribute('tabindex', '-1')
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }))
     })
 
     expect(useUIStore.getState().sidebarOpen).toBe(true)
-    expect(screen.getByTestId('sidebar-search-button')).not.toHaveAttribute('tabindex')
     expect(screen.getByRole('complementary')).toHaveAttribute('data-state', 'open')
-  })
-
-  it('keeps the STAR logo beside the wordmark', async () => {
-    render(<Sidebar />)
-
-    // Scope to the wordmark's own row; other header controls carry icons too.
-    const brandRow = () => screen.getByText('STAR').closest('div')
-
-    // Expanded, the logo sits beside the name, as in the STAR web app.
-    expect(brandRow()?.querySelector('[data-testid="brand-seal"]')).not.toBeNull()
-    // 这里logo需放大，要那个动态svg: the rotating glass star at 32px, not the
-    // still 24px mark; its negative margin keeps the header row's height.
-    const seal = brandRow()!.querySelector('[data-testid="brand-seal"]')!
-    expect(seal).toHaveClass('h-8', 'w-8', '-my-0.5')
-    expect(Array.from(seal.querySelectorAll('img')).map(image => image.getAttribute('src'))).toEqual([
-      expect.stringMatching(/star-glass-black\.svg$/),
-      expect.stringMatching(/star-glass-white\.svg$/),
-    ])
-
-    // 后台的站点名称已经更改了，前端的app需要跟随后台的名称来自动变更: the
-    // wordmark is the console's product name, and follows it when it changes.
-    try {
-      act(() => useStarBrandStore.getState().setName('PRIVO'))
-      expect(screen.getByTestId('sidebar-brand-name')).toHaveTextContent(/^PRIVO$/)
-      expect(screen.getByTestId('sidebar-brand-name')).toHaveClass('min-w-0', 'text-ellipsis')
-    } finally {
-      act(() => useStarBrandStore.getState().setName('STAR'))
-    }
-    expect(screen.getByTestId('sidebar-brand-name')).toHaveTextContent(/^STAR$/)
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
-    })
-
-    // Collapsed, the whole panel is hidden; the mark is still the same element.
-    expect(brandRow()?.querySelector('[data-testid="brand-seal"]')).not.toBeNull()
   })
 
   // Search is a top-bar icon now, not a box in the list: one button in the
   // title row that opens the global search, and no project filter beside it.
-  it('opens global search from the title-row icon instead of a list search box', () => {
-    useUIStore.setState({ activeModal: null })
+  it('keeps search out of the title row: it is a nav entry now (Claude-desktop layout)', () => {
     render(<Sidebar />)
 
     expect(screen.queryByTestId('sidebar-search-controls-section')).not.toBeInTheDocument()
     const titleRegion = screen.getByTestId('sidebar-title-region')
-    const search = within(titleRegion).getByRole('button', { name: /^Search chats/ })
-    expect(search).toHaveAttribute('data-testid', 'sidebar-search-button')
-
-    try {
-      fireEvent.click(search)
-      expect(useUIStore.getState().activeModal).toBe('globalSearch')
-    } finally {
-      // The real search modal mounts on open; later tests expect it closed.
-      act(() => {
-        useUIStore.setState({ activeModal: null })
-      })
-    }
-    expect(screen.queryByRole('button', { name: /All projects/i })).not.toBeInTheDocument()
+    expect(within(titleRegion).queryByRole('button', { name: /^Search chats/ })).toBeNull()
     expect(screen.queryByTestId('project-filter')).not.toBeInTheDocument()
   })
 
@@ -2504,9 +2462,10 @@ describe('Sidebar', () => {
       // The list ends above the taller dock instead of running under it.
       expect(screen.getByTestId('sidebar-session-scroll-area')).toHaveStyle({ paddingBottom: '128px' })
 
+      // 签到走独立面板：横幅的「签到」只打开面板，领取在面板里完成。
       fireEvent.click(within(banner).getByRole('button', { name: '签到' }))
-      await waitFor(() => expect(refreshQuota).toHaveBeenCalled())
-      expect(checkin).toHaveBeenCalledOnce()
+      expect(useStarStore.getState().checkinOpen).toBe(true)
+      expect(checkin).not.toHaveBeenCalled()
       act(() => useStarStore.setState({ quota: quota(true) }))
       expect(screen.queryByRole('region', { name: '每日签到' })).not.toBeInTheDocument()
 
@@ -3301,7 +3260,8 @@ describe('Sidebar', () => {
 
       // 折叠态不渲染会话列表，能聚焦或被读出来但切不动视图的铃铛只会让人点空。
       // `sidebar-copy--hidden` 只夹宽度和透明度，所以两条都得自己钉住。
-      expect(screen.getByTestId('sidebar-task-view-toggle')).toHaveAttribute('tabindex', '-1')
+      // The bell sits at the foot with the account now and is simply not rendered collapsed.
+      expect(screen.queryByTestId('sidebar-task-view-toggle')).toBeNull()
       expect(screen.queryByRole('button', { name: 'Task view' })).not.toBeInTheDocument()
     })
 

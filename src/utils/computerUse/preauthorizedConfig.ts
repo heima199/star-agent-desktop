@@ -1,3 +1,4 @@
+import { resolveAppDataDir } from '../appDataDir.js'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -43,9 +44,7 @@ const FAIL_CLOSED_GRANT_FLAGS: CuGrantFlags = {
 }
 
 export function getComputerUseConfigPath(): string {
-  return join(
-    getClaudeConfigHomeDir(),
-    'cc-haha',
+  return join(resolveAppDataDir(getClaudeConfigHomeDir()),
     'computer-use-config.json',
   )
 }

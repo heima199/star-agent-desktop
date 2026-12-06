@@ -3,7 +3,9 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import '@testing-library/jest-dom'
 
 import { ScheduledTasks } from './ScheduledTasks'
+import { openScheduledTasks } from '@/components/tasks/scheduledView'
 import { useSettingsStore } from '@/stores/settingsStore'
+import { SCHEDULED_TAB_ID, useTabStore } from '@/stores/tabStore'
 import { useTaskStore } from '@/stores/taskStore'
 import type { CronTask } from '@/types/task'
 
@@ -31,6 +33,9 @@ function viewTab(name: 'List' | 'Calendar'): HTMLElement {
   return within(screen.getByRole('tablist', { name: 'View' })).getByRole('tab', { name })
 }
 
+/** 日历视图按需加载，等它出现。 */
+const findCalendar = () => screen.findByTestId('calendar-page')
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 6, 15, 10, 30))
@@ -45,6 +50,7 @@ afterEach(() => {
   localStorage.clear()
   useTaskStore.setState(useTaskStore.getInitialState(), true)
   useSettingsStore.setState(useSettingsStore.getInitialState(), true)
+  useTabStore.setState({ tabs: [], activeTabId: null })
 })
 
 describe('ScheduledTasks view switch', () => {
@@ -56,7 +62,7 @@ describe('ScheduledTasks view switch', () => {
     expect(viewTab('List')).toHaveAttribute('aria-selected', 'true')
     expect(viewTab('Calendar')).toHaveAttribute('aria-selected', 'false')
     expect(screen.getByText('Total Tasks')).toBeInTheDocument()
-    expect(screen.queryByRole('grid')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('calendar-page')).not.toBeInTheDocument()
   })
 
   it('switches to the calendar and keeps it for the next visit', async () => {
@@ -64,18 +70,19 @@ describe('ScheduledTasks view switch', () => {
 
     fireEvent.click(viewTab('Calendar'))
     expect(viewTab('Calendar')).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('grid', { name: 'July 2026' })).toBeInTheDocument()
+    expect(await findCalendar()).toBeInTheDocument()
+    expect(screen.getByTestId('calendar-title')).toHaveTextContent('2026年7月')
     expect(screen.queryByText('Total Tasks')).not.toBeInTheDocument()
     expect(localStorage.getItem(VIEW_KEY)).toBe('calendar')
 
     cleanup()
     await renderPage()
     expect(viewTab('Calendar')).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('grid', { name: 'July 2026' })).toBeInTheDocument()
+    expect(await findCalendar()).toBeInTheDocument()
 
     fireEvent.click(viewTab('List'))
     expect(localStorage.getItem(VIEW_KEY)).toBe('list')
-    expect(screen.queryByRole('grid')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('calendar-page')).not.toBeInTheDocument()
     expect(screen.getByText('Total Tasks')).toBeInTheDocument()
   })
 
@@ -83,34 +90,67 @@ describe('ScheduledTasks view switch', () => {
     localStorage.setItem(VIEW_KEY, 'board')
     await renderPage()
     expect(viewTab('List')).toHaveAttribute('aria-selected', 'true')
-    expect(screen.queryByRole('grid')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('calendar-page')).not.toBeInTheDocument()
   })
 
-  // Choosing 日历 with no task used to show the empty state and no calendar.
-  it('shows the calendar before the first task, and still invites one', async () => {
+  // 侧栏的「日历」页并进来了：日历视图就是那张完整日历，日程、看板截止、自动化和足迹都在。
+  it('shows the full calendar, with every layer, before the first task', async () => {
     localStorage.setItem(VIEW_KEY, 'calendar')
     useTaskStore.setState({ tasks: [] })
     await renderPage()
     expect(viewTab('Calendar')).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('grid', { name: 'July 2026' })).toBeInTheDocument()
-    expect(screen.getByText('No scheduled tasks yet')).toBeInTheDocument()
+    await findCalendar()
+
+    const layers = within(screen.getByTestId('calendar-layers'))
+    for (const layer of ['我的日程', '任务截止日', '自动化（定时任务）', '学习足迹']) {
+      expect(layers.getByText(layer)).toBeInTheDocument()
+    }
+    expect(screen.getByTestId('calendar-new-event')).toBeInTheDocument()
+    // The page's own action stays in the head of the calendar view.
+    expect(screen.getByRole('button', { name: '+ New task' })).toBeInTheDocument()
+    expect(screen.queryByText('No scheduled tasks yet')).not.toBeInTheDocument()
   })
 
   it('keeps the list view’s empty state without a calendar', async () => {
     useTaskStore.setState({ tasks: [] })
     await renderPage()
     expect(viewTab('List')).toHaveAttribute('aria-selected', 'true')
-    expect(screen.queryByRole('grid')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('calendar-page')).not.toBeInTheDocument()
     expect(screen.getByText('No scheduled tasks yet')).toBeInTheDocument()
   })
 
   it('opens the same task editor the list uses from a run on the calendar', async () => {
     localStorage.setItem(VIEW_KEY, 'calendar')
     await renderPage()
+    await findCalendar()
 
-    const monday = within(screen.getByRole('grid')).getByRole('button', { name: /^Monday, July 20, 2026/ })
-    const cell = monday.closest('[role="gridcell"]') as HTMLElement
-    fireEvent.click(within(cell).getByRole('button', { name: /Weekly review/ }))
+    // 0 9 * * 1: the Monday after "today" (Wed 15 July) has the 09:00 run.
+    const monday = document.querySelector<HTMLElement>('[data-testid="calendar-day-cell"][data-date="2026-07-20"]')!
+    fireEvent.click(within(monday).getByRole('button', { name: /Weekly review/ }))
     expect(useTaskStore.getState().editorTaskId).toBe('weekly')
+  })
+
+  it('keeps the calendar up when tasks fail to load, and says so in the head', async () => {
+    localStorage.setItem(VIEW_KEY, 'calendar')
+    useTaskStore.setState({ tasks: [], error: 'Server unreachable' })
+    await renderPage()
+    await findCalendar()
+    expect(screen.getByRole('alert')).toHaveTextContent('Server unreachable')
+  })
+
+  it('follows a switch asked for elsewhere while it is open', async () => {
+    await renderPage()
+    expect(viewTab('List')).toHaveAttribute('aria-selected', 'true')
+
+    act(() => openScheduledTasks('calendar'))
+    expect(viewTab('Calendar')).toHaveAttribute('aria-selected', 'true')
+    expect(await findCalendar()).toBeInTheDocument()
+    expect(useTabStore.getState().activeTabId).toBe(SCHEDULED_TAB_ID)
+
+    // 日历里的「自动化」一行切回任务列表。
+    fireEvent.click(within(screen.getByTestId('calendar-workspace-stats')).getByRole('button', { name: /自动化/ }))
+    expect(viewTab('List')).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByTestId('calendar-page')).not.toBeInTheDocument()
+    expect(localStorage.getItem(VIEW_KEY)).toBe('list')
   })
 })

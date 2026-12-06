@@ -39,7 +39,6 @@ function quitFixture(failingStep?: string, rejectServer = false, rejectPublicAcc
     trayController: { dispose: cleanup('tray') },
     terminalService: { killAll: cleanup('terminal') },
     previewService: { close: cleanup('preview') },
-    petWindowController: { dispose: cleanup('pet') },
     workspaceBrowserService: null,
     publicAccessManager: {
       dispose: () => {
@@ -86,7 +85,7 @@ describe('Electron quit lifecycle', () => {
     expect(fixture.requestQuit().preventDefault).toHaveBeenCalledOnce()
     expect(fixture.exit).not.toHaveBeenCalled()
     await settle()
-    expect(fixture.calls).toEqual(['window', 'tray', 'terminal', 'preview', 'pet', 'publicAccess', 'server'])
+    expect(fixture.calls).toEqual(['window', 'tray', 'terminal', 'preview', 'publicAccess', 'server'])
 
     fixture.finishServer()
     await settle()
@@ -94,13 +93,13 @@ describe('Electron quit lifecycle', () => {
     expect(fixture.exit).toHaveBeenCalledOnce()
   })
 
-  it.each(['window', 'tray', 'terminal', 'preview', 'pet', 'publicAccess'])(
+  it.each(['window', 'tray', 'terminal', 'preview', 'publicAccess'])(
     'still stops the server and quits when %s cleanup throws', async step => {
       const fixture = quitFixture(step)
       expect(() => fixture.requestQuit()).not.toThrow()
       fixture.requestQuit()
       await settle()
-      expect(fixture.calls).toEqual(['window', 'tray', 'terminal', 'preview', 'pet', 'publicAccess', 'server'])
+      expect(fixture.calls).toEqual(['window', 'tray', 'terminal', 'preview', 'publicAccess', 'server'])
       expect(fixture.exit).not.toHaveBeenCalled()
 
       fixture.finishServer()

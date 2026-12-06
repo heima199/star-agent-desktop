@@ -16,7 +16,7 @@ export function useComposerTray(): boolean {
 /**
  * Set by a host that knows what its composer is for (STAR Design's chat:
  * changing the design), so the empty composer says that instead of the
- * general "edit, debug or explain code".
+ * general "hand over the next task".
  */
 const ComposerPlaceholderContext = createContext<string | null>(null)
 

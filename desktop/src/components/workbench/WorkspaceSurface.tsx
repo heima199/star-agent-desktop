@@ -1,7 +1,7 @@
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { SideChatSurface } from '@/components/sideChat/SideChatSurface'
 import { openSideChat } from '@/lib/workspace/openSideChat'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useWorkspaceHeaderTarget } from '../layout/WorkspaceHeaderContext'
 import { useShallow } from 'zustand/react/shallow'
@@ -52,6 +52,12 @@ export type WorkspaceSurfaceProps = {
 }
 
 /**
+ * 标题栏里除了标签条还有分享、布局按钮和窗口按钮，约占 320px。面板比这个阈值窄时，
+ * 标签条挤进标题栏只剩一个图标（终端、浏览器同时开着时看不全），于是改放回面板内部。
+ */
+export const WINDOW_HEADER_STRIP_MIN_WIDTH = 640
+
+/**
  * One dock of the workspace: a mixed tab strip over the active tab's content.
  *
  * The strip is always present, including for a single tab — the reference does
@@ -68,7 +74,20 @@ export function WorkspaceSurface({
 }: WorkspaceSurfaceProps) {
   const t = useTranslation()
   const surfaceRef = useRef<HTMLDivElement>(null)
-  const headerTarget = useWorkspaceHeaderTarget(surfaceRef, sessionId, dock === 'side' && visible)
+  // 面板宽度：够宽才把标签条放进窗口标题栏。测不到宽度（0，如 jsdom）时按够宽处理。
+  const [surfaceWidth, setSurfaceWidth] = useState(0)
+  useLayoutEffect(() => {
+    const element = surfaceRef.current
+    if (!element || typeof ResizeObserver === 'undefined') return
+    setSurfaceWidth(element.clientWidth)
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setSurfaceWidth(entry.contentRect.width)
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  const roomyForWindowHeader = surfaceWidth === 0 || surfaceWidth >= WINDOW_HEADER_STRIP_MIN_WIDTH
+  const headerTarget = useWorkspaceHeaderTarget(surfaceRef, sessionId, dock === 'side' && visible && roomyForWindowHeader)
   const [menuOpen, setMenuOpen] = useState(false)
   const [pendingClose, setPendingClose] = useState<{ sessionId: string; tabId: string; scope: WorkspaceCloseScope } | null>(null)
   const menuId = useId()

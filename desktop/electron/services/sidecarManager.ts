@@ -1,3 +1,4 @@
+import { APP_DATA_DIR_NAME, LEGACY_APP_DATA_DIR_NAME, resolveAppDataDir } from '../../../src/utils/appDataDir'
 import { spawn, spawnSync, type ChildProcessByStdio } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { PRODUCT_NAME } from './appIdentity'
@@ -207,10 +208,10 @@ export function electronHostDiagnosticsFile(
   env: NodeJS.ProcessEnv = process.env,
   homeDir = os.homedir(),
 ): string {
-  return path.join(claudeConfigDir(env, homeDir), 'cc-haha', 'diagnostics', 'electron-host.log')
+  return path.join(resolveAppDataDir(claudeConfigDir(env, homeDir)), 'diagnostics', 'electron-host.log')
 }
 
-/** Parse h5Access.fixedPort out of cc-haha/settings.json contents. */
+/** Parse h5Access.fixedPort out of the app folder's settings.json (`star-agent/`, `cc-haha/` before the rename). */
 export function parseH5FixedPort(contents: string): number | null {
   let value: unknown
   try {
@@ -228,7 +229,7 @@ export function parseH5FixedPort(contents: string): number | null {
 
 export function readH5FixedPort(env: NodeJS.ProcessEnv = process.env): number | null {
   try {
-    const settingsPath = path.join(claudeConfigDir(env), 'cc-haha', 'settings.json')
+    const settingsPath = path.join(resolveAppDataDir(claudeConfigDir(env)), 'settings.json')
     return parseH5FixedPort(readFileSync(settingsPath, 'utf-8'))
   } catch {
     return null
@@ -404,7 +405,7 @@ export function appendHostDiagnostic(
 function ensurePrivateHostDiagnosticsDirectory(directory: string): void {
   const parent = path.dirname(directory)
   const rootBoundary = path.basename(directory) === 'diagnostics' &&
-      path.basename(parent) === 'cc-haha'
+      (path.basename(parent) === APP_DATA_DIR_NAME || path.basename(parent) === LEGACY_APP_DATA_DIR_NAME)
     ? path.dirname(parent)
     : parent
   mkdirSync(rootBoundary, { recursive: true, mode: 0o700 })

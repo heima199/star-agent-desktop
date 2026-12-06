@@ -3,7 +3,7 @@
   "productName": "PRIVO STAR WORK",
   "desktopName": "claude-code-desktop.desktop",
   "private": true,
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "PRIVO STAR WORK：AI 对话、办公、编程与设计工作台",
   "author": {
     "name": "STAR"
@@ -58,9 +58,6 @@
       "icon": "src-tauri/icons/icon.icns",
       "hardenedRuntime": true,
       "gatekeeperAssess": false,
-      "extendInfo": {
-        "NSMicrophoneUsageDescription": "仅在你点击听写按钮后使用麦克风录音，用于把语音转成文字。Microphone is used only after you click dictation, to turn speech into text."
-      },
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.inherit.plist",
       "signIgnore": [
@@ -75,11 +72,7 @@
       "target": "nsis",
       "icon": "src-tauri/icons/icon.ico",
       "extraResources": [
-        { "from": "src-tauri/icons/icon.ico", "to": "app-icon.ico" },
-        {
-          "from": "build-resources/star-code",
-          "to": "star-code"
-        }
+        { "from": "src-tauri/icons/icon.ico", "to": "app-icon.ico" }
       ]
     },
     "nsis": {
@@ -95,7 +88,7 @@
       ],
       "icon": "src-tauri/icons",
       "category": "Development",
-      "maintainer": "NanmiCoder <relakkes@gmail.com>"
+      "maintainer": "STAR"
     },
     "publish": null
   },
@@ -103,7 +96,7 @@
     "dev": "vite",
     "build": "bun run build:preview-agent && node ./node_modules/typescript/bin/tsc -b && node ./node_modules/vite/bin/vite.js build",
     "prepare:node-pty": "bun run ./scripts/prepare-node-pty.ts",
-    "build:electron": "bun run prepare:node-pty && bun build ./electron/main.ts --outfile ./electron-dist/main.cjs --target node --format cjs --external electron --external node-pty --external @ngrok/ngrok && bun build ./electron/preload.ts --outfile ./electron-dist/preload.cjs --target node --format cjs --external electron && bun build ./electron/pet-preload.ts --outfile ./electron-dist/pet-preload.cjs --target node --format cjs --external electron && bun build ./electron/preview-preload.ts --outfile ./electron-dist/preview-preload.cjs --target node --format cjs --external electron",
+    "build:electron": "bun run prepare:node-pty && bun build ./electron/main.ts --outfile ./electron-dist/main.cjs --target node --format cjs --external electron --external node-pty --external @ngrok/ngrok && bun build ./electron/preload.ts --outfile ./electron-dist/preload.cjs --target node --format cjs --external electron && bun build ./electron/preview-preload.ts --outfile ./electron-dist/preview-preload.cjs --target node --format cjs --external electron",
     "build:preview-agent": "bun run ./scripts/build-preview-agent.ts",
     "prepare:ripgrep": "bun run ./scripts/prepare-ripgrep.ts",
     "build:sidecars": "bun run ./scripts/build-sidecars.ts",
@@ -119,8 +112,8 @@
     "build:linux-arm64": "LINUX_ARCH=arm64 bash ./scripts/build-linux.sh",
     "electron:dev": "bun run build:electron && bun run ./scripts/electron-dev.ts",
     "electron:build": "bun run build:sidecars && bun run build && bun run build:electron",
-    "electron:package": "bun run clean:electron-output && bun run electron:build && bun run stage:star-code && bun run ./scripts/run-electron-builder.ts --publish never",
-    "electron:package:dir": "bun run clean:electron-output && bun run electron:build && bun run stage:star-code && bun run ./scripts/run-electron-builder.ts --dir --publish never",
+    "electron:package": "bun run clean:electron-output && bun run electron:build && bun run ./scripts/run-electron-builder.ts --publish never",
+    "electron:package:dir": "bun run clean:electron-output && bun run electron:build && bun run ./scripts/run-electron-builder.ts --dir --publish never",
     "check:electron": "node ./node_modules/typescript/bin/tsc -p electron/tsconfig.json && bun test ./electron && bun run build:electron",
     "preview": "vite preview",
     "test": "vitest",

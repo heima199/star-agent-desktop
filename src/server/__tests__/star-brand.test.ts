@@ -20,7 +20,7 @@ import { loadStarSettings } from '../services/star/starConfig.js'
 
 // 「star需要跟随后台设置的名称来展示」: the name comes from branding.appName of the
 // public desktop config, is normalized like STAR Code's, and is cached in
-// <config>/cc-haha/star/brand.json for the shell, the Electron host and the agent.
+// <config>/star-agent/star/brand.json for the shell, the Electron host and the agent.
 describe('STAR brand name rules', () => {
   it('trims, drops control characters and angle brackets, collapses spaces and keeps 24 characters', () => {
     expect(normalizeStarBrandName('  PRIVO  ')).toBe('PRIVO')
@@ -122,7 +122,7 @@ describe('STAR brand cache', () => {
     const before = Date.now()
     expect(await refreshStarBrand()).toBe('PRIVO')
     expect(requests).toEqual([{ path: '/api/desktop/config', query: '?platform=windows', secret: 'test-secret', authorization: null }])
-    expect(starBrandPath()).toBe(path.join(configDir, 'cc-haha', 'star', 'brand.json'))
+    expect(starBrandPath()).toBe(path.join(configDir, 'star-agent', 'star', 'brand.json'))
     const cached = cacheFile()
     expect(cached.name).toBe('PRIVO')
     expect(cached.updatedAt).toBeGreaterThanOrEqual(before)

@@ -1,3 +1,4 @@
+import { resolveAppDataDir } from '../../utils/appDataDir.js'
 import { randomBytes, randomUUID } from 'crypto'
 import * as fs from 'fs/promises'
 import * as os from 'os'
@@ -68,19 +69,19 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;')
 }
 
-function getCcHahaDir(): string {
+function getAppDataDir(): string {
   const configDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')
-  return path.join(configDir, 'cc-haha')
+  return resolveAppDataDir(configDir)
 }
 
 export function getHahaDeepSeekOAuthFilePath(): string {
-  return path.join(getCcHahaDir(), 'deepseek-oauth.json')
+  return path.join(getAppDataDir(), 'deepseek-oauth.json')
 }
 
 // The device id identifies this installation to the platform. It outlives a
 // sign-out so signing in again does not register a new device every time.
 function getDeviceFilePath(): string {
-  return path.join(getCcHahaDir(), 'deepseek-device.json')
+  return path.join(getAppDataDir(), 'deepseek-device.json')
 }
 
 export class HahaDeepSeekOAuthService {

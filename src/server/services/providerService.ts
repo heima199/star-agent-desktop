@@ -1,11 +1,12 @@
 /**
  * Provider Service — preset-based provider configuration
  *
- * Storage: ~/.claude/cc-haha/providers.json (lightweight index)
- * Active provider env vars written to ~/.claude/cc-haha/settings.json
+ * Storage: ~/.claude/star-agent/providers.json (lightweight index)
+ * Active provider env vars written to ~/.claude/star-agent/settings.json
  * (isolated from the original Claude Code's ~/.claude/settings.json)
  */
 
+import { resolveAppDataDir } from '../../utils/appDataDir.js'
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import * as os from 'os'
@@ -213,12 +214,12 @@ export class ProviderService {
     return process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')
   }
 
-  private getCcHahaDir(): string {
-    return path.join(this.getConfigDir(), 'cc-haha')
+  private getAppDataDir(): string {
+    return resolveAppDataDir(this.getConfigDir())
   }
 
   private getIndexPath(): string {
-    return path.join(this.getCcHahaDir(), 'providers.json')
+    return path.join(this.getAppDataDir(), 'providers.json')
   }
 
   private async readIndex(): Promise<ProvidersIndex> {

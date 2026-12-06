@@ -42,7 +42,7 @@ export const APPEARANCE_STATE_FILE = 'appearance-state.json'
  * each half. Pinned to THEME_BACKGROUNDS by nativeAppearance.test.ts.
  */
 export const LIGHT_WINDOW_BACKGROUND = '#FFFFFF'
-export const DARK_WINDOW_BACKGROUND = '#121212'
+export const DARK_WINDOW_BACKGROUND = '#191919'
 
 export type AppliedAppearance = {
   isDark: boolean
@@ -60,9 +60,8 @@ type StoredAppearance = AppliedAppearance
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/
 
-// Matches windows.ts / petWindow.ts, the other two writers into ~/.claude: on a
-// read-only or full disk this is written on every theme change, and an
-// undeduplicated error would repeat forever.
+// 与 windows.ts（另一个写入 ~/.claude 的模块）保持一致：只读或写满的磁盘上，
+// 每次切换主题都会写这个文件，不去重的报错会无限重复。
 const failedAppearanceWritePaths = new Set<string>()
 
 export function appearanceStatePath(app: App, env: NodeJS.ProcessEnv = process.env): string {

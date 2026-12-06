@@ -61,6 +61,15 @@ describe('Settings section navigation', () => {
     expect(screen.queryByRole('button', { name: 'Trace' })).not.toBeInTheDocument()
   })
 
+  it('no longer offers a Voice Input section now that voice input is removed', () => {
+    render(<Settings />)
+
+    // 语音输入已移除：侧栏里既没有它的入口，也没有残留的麦克风图标项。
+    const rail = screen.getByTestId('settings-navigation')
+    expect(screen.queryByRole('button', { name: /Voice Input/i })).not.toBeInTheDocument()
+    expect(rail).not.toHaveTextContent(/Voice|Dictat|Microphone/i)
+  })
+
   it('follows the selection when another section is picked', () => {
     render(<Settings />)
     scrollIntoView.mockClear()

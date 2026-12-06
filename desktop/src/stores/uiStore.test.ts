@@ -55,13 +55,24 @@ describe('uiStore theme handling', () => {
     installThemeColorMeta()
   })
 
-  it('defaults new installs to the pure white theme', async () => {
+  // 默认配色是深色（左侧栏 #1F1F1F、对话区 #191919）。
+  it('defaults new installs to the 深色 theme', async () => {
     const { initializeTheme, useUIStore } = await import('./uiStore')
 
-    expect(useUIStore.getState().theme).toBe('white')
+    expect(useUIStore.getState().theme).toBe('dark')
     initializeTheme()
-    expect(document.documentElement.getAttribute('data-theme')).toBe('white')
-    expect(document.documentElement.style.colorScheme).toBe('light')
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+    expect(document.documentElement.style.colorScheme).toBe('dark')
+  })
+
+  it('keeps 纯黑 as its own palette with a dark color scheme', async () => {
+    const { useUIStore } = await import('./uiStore')
+
+    useUIStore.getState().setTheme('black')
+    expect(useUIStore.getState().theme).toBe('black')
+    expect(document.documentElement.getAttribute('data-theme')).toBe('black')
+    expect(document.documentElement.style.colorScheme).toBe('dark')
+    expect(window.localStorage.getItem('cc-haha-theme')).toBe('black')
   })
 
   it('hydrates and applies the pure white theme as a light color scheme', async () => {
@@ -78,7 +89,7 @@ describe('uiStore theme handling', () => {
   it('toggles between the light and the dark palette', async () => {
     const { useUIStore } = await import('./uiStore')
 
-    for (const expected of ['dark', 'white', 'dark', 'white']) {
+    for (const expected of ['white', 'dark', 'white', 'dark']) {
       useUIStore.getState().toggleTheme()
       expect(useUIStore.getState().theme).toBe(expected)
       expect(document.documentElement.getAttribute('data-theme')).toBe(expected)
@@ -133,14 +144,12 @@ describe('uiStore following the system appearance', () => {
     installThemeColorMeta()
   })
 
-  it('starts a fresh install on the dark theme when the OS is dark', async () => {
-    // The reported bug: at night the app opened white and had to be switched
-    // by hand every time.
-    stubMatchMedia(true)
+  it('starts a fresh install on the default 深色 theme without following the OS', async () => {
+    stubMatchMedia(false)
 
     const { initializeTheme, useUIStore, teardownTheme } = await import('./uiStore')
 
-    expect(useUIStore.getState().followSystemTheme).toBe(true)
+    expect(useUIStore.getState().followSystemTheme).toBe(false)
     expect(useUIStore.getState().theme).toBe('dark')
 
     initializeTheme()
@@ -160,6 +169,8 @@ describe('uiStore following the system appearance', () => {
   })
 
   it('repaints when the OS flips while the app is open', async () => {
+    // 跟随系统需要明确打开（2026-12 起新安装默认用深色、不跟随）。
+    window.localStorage.setItem('cc-haha-follow-system-theme', '1')
     const media = stubMatchMedia(false)
 
     const { initializeTheme, useUIStore, teardownTheme } = await import('./uiStore')
@@ -177,6 +188,8 @@ describe('uiStore following the system appearance', () => {
   })
 
   it('ignores OS flips once the user opts out', async () => {
+    // 跟随系统需要明确打开（2026-12 起新安装默认用深色、不跟随）。
+    window.localStorage.setItem('cc-haha-follow-system-theme', '1')
     const media = stubMatchMedia(false)
 
     const { initializeTheme, useUIStore, teardownTheme } = await import('./uiStore')
@@ -230,6 +243,8 @@ describe('uiStore following the system appearance', () => {
   })
 
   it('applies a dark pick at once under a light OS', async () => {
+    // 跟随系统需要明确打开（2026-12 起新安装默认用深色、不跟随）。
+    window.localStorage.setItem('cc-haha-follow-system-theme', '1')
     stubMatchMedia(false)
 
     const { initializeTheme, useUIStore, teardownTheme } = await import('./uiStore')
@@ -280,6 +295,8 @@ describe('uiStore following the system appearance', () => {
   })
 
   it('releases the switch when the theme is toggled by hand', async () => {
+    // 跟随系统需要明确打开（2026-12 起新安装默认用深色、不跟随）。
+    window.localStorage.setItem('cc-haha-follow-system-theme', '1')
     const media = stubMatchMedia(false)
 
     const { initializeTheme, useUIStore, teardownTheme } = await import('./uiStore')
@@ -298,6 +315,8 @@ describe('uiStore following the system appearance', () => {
   })
 
   it('drops the OS listener from a previous initialize', async () => {
+    // 跟随系统需要明确打开（2026-12 起新安装默认用深色、不跟随）。
+    window.localStorage.setItem('cc-haha-follow-system-theme', '1')
     const media = stubMatchMedia(false)
 
     const { initializeTheme, useUIStore, teardownTheme } = await import('./uiStore')
@@ -309,10 +328,10 @@ describe('uiStore following the system appearance', () => {
   })
 
   it('does not revive the switch from a window whose store went stale', async () => {
-    // The pet window is long-lived and runs the same bootstrap with its own
-    // store over the shared localStorage. When the main window turns the
-    // switch off, this window's in-memory copy still says "on" — acting on it
-    // would write the user's choice straight back out.
+    // 跟随系统需要明确打开（2026-12 起新安装默认用深色、不跟随）。
+    window.localStorage.setItem('cc-haha-follow-system-theme', '1')
+    // 另一个窗口或标签页用同一份 localStorage 跑着各自的 store。那边关掉开关后，
+    // 这个窗口的内存副本仍然是「开」，照它行事会把用户的选择原样写回去。
     const media = stubMatchMedia(false)
 
     const { initializeTheme, useUIStore, teardownTheme } = await import('./uiStore')
@@ -354,6 +373,8 @@ describe('uiStore following the system appearance', () => {
   })
 
   it('catches up when another window changes the appearance', async () => {
+    // 跟随系统需要明确打开（2026-12 起新安装默认用深色、不跟随）。
+    window.localStorage.setItem('cc-haha-follow-system-theme', '1')
     stubMatchMedia(false)
 
     const { initializeTheme, useUIStore, teardownTheme } = await import('./uiStore')
@@ -376,6 +397,8 @@ describe('uiStore following the system appearance', () => {
   })
 
   it('ignores storage events for unrelated keys', async () => {
+    // 跟随系统需要明确打开（2026-12 起新安装默认用深色、不跟随）。
+    window.localStorage.setItem('cc-haha-follow-system-theme', '1')
     stubMatchMedia(false)
 
     const { initializeTheme, useUIStore, teardownTheme } = await import('./uiStore')
@@ -409,17 +432,22 @@ describe('uiStore settings tab persistence', () => {
     expect(recreated.useUIStore.getState().activeSettingsTab).toBe('general')
   })
 
-  it('persists the pets Settings tab', async () => {
-    const first = await import('./uiStore')
+  it('opens the default Settings tab when the retired pets tab is still persisted', async () => {
+    // 桌宠已移除。即使启动迁移没来得及清理，旧版本留下的 'pets' 也不能被当成有效标签。
+    window.localStorage.setItem('cc-haha-active-settings-tab', 'pets')
 
-    first.useUIStore.getState().setActiveSettingsTab('pets')
+    const { useUIStore } = await import('./uiStore')
 
-    expect(window.localStorage.getItem('cc-haha-active-settings-tab')).toBe('pets')
+    expect(useUIStore.getState().activeSettingsTab).toBe('providers')
+  })
 
-    vi.resetModules()
-    const recreated = await import('./uiStore')
+  it('opens the default Settings tab when the retired voice input tab is still persisted', async () => {
+    // 语音输入已移除。即使启动迁移没来得及清理，旧版本留下的 'voice' 也不能被当成有效标签。
+    window.localStorage.setItem('cc-haha-active-settings-tab', 'voice')
 
-    expect(recreated.useUIStore.getState().activeSettingsTab).toBe('pets')
+    const { useUIStore } = await import('./uiStore')
+
+    expect(useUIStore.getState().activeSettingsTab).toBe('providers')
   })
 
   it('ignores an invalid persisted Settings tab', async () => {

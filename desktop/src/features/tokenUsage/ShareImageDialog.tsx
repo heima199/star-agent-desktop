@@ -22,6 +22,7 @@ const THEME_LABEL_KEYS: Record<ThemeMode, TranslationKey> = {
   'warm-classic': 'settings.general.appearance.warmClassic',
   celadon: 'settings.general.appearance.celadon',
   dark: 'settings.general.appearance.dark',
+  black: 'settings.general.appearance.black',
   'ink-blue': 'settings.general.appearance.inkBlue',
 }
 
@@ -50,7 +51,7 @@ const DEFAULT_OPTIONS: ShareOptions = {
 function downloadName(now: Date) {
   const month = `${now.getMonth() + 1}`.padStart(2, '0')
   const day = `${now.getDate()}`.padStart(2, '0')
-  return `cc-haha-token-usage-${now.getFullYear()}${month}${day}.png`
+  return `token-usage-${now.getFullYear()}${month}${day}.png`
 }
 
 export function ShareImageDialog({ open, onClose, stats, models, daily, totalTokens, locale, profile, avatarUrl }: Props) {

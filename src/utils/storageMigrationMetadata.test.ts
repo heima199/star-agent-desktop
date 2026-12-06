@@ -39,7 +39,7 @@ describe('copied storage metadata migration', () => {
     await relocateManagedData(alias, target, stage)
     const state = JSON.parse(await readFile(join(stage, 'connectors/state.json'), 'utf8'))
     expect(state.connectors.dingtalk).toMatchObject({ enabled: true, installation: { directory: join(target, 'connectors/runtime/dingtalk/1.0.50-win32-x64') } })
-    expect(JSON.parse(await readFile(join(stage, 'cc-haha/storage-relocations.json'), 'utf8')).previousRoots).toEqual([alias, source])
+    expect(JSON.parse(await readFile(join(stage, 'star-agent/storage-relocations.json'), 'utf8')).previousRoots).toEqual([alias, source])
   })
 
   test('rebases old connector/plugin fixtures, regenerates owned skills and preserves shared state and transcript bytes', async () => {

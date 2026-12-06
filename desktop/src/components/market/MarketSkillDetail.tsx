@@ -6,6 +6,7 @@ import {
   ExternalLink,
   History,
   KeyRound,
+  Play,
   RefreshCw,
   ShieldCheck,
   Trash2,
@@ -19,6 +20,7 @@ import { Skeleton, SkeletonGroup } from '@/components/ui/Skeleton'
 import { formatBytes } from '../../lib/formatBytes'
 import { readingMinutes } from '../../lib/skillInsights'
 import { useMarketStore } from '../../stores/marketStore'
+import { runSkill } from '@/pages/star/market/marketActions'
 import { CapabilityPanel, useSkillInsights } from './CapabilityPanel'
 import { ChangelogPanel } from './ChangelogPanel'
 import { resolveCategory, skillSummary, useMarketLocale, visibleTags } from './catalogLocale'
@@ -203,9 +205,6 @@ export function MarketSkillDetail({
 
   const stats: SkillDetailStat[] = [
     { label: t('market.detail.downloads'), value: formatCount(detail.stats.downloads) },
-    ...(detail.stats.installs === undefined
-      ? []
-      : [{ label: t('market.detail.installs'), value: formatCount(detail.stats.installs) }]),
     ...(detail.stats.stars === undefined
       ? []
       : [{ label: t('market.detail.stars'), value: formatCount(detail.stats.stars) }]),
@@ -268,6 +267,19 @@ export function MarketSkillDetail({
           onClick={() => onRequestInstall(detail.id, selectedOwner ?? undefined)}
         >
           {installing ? t('market.install.installing') : t('market.install.action')}
+        </Button>
+      )}
+      {detail.installState === 'installed' && (
+        <Button
+          size="base"
+          data-testid="market-use-button"
+          data-market-skill-action-id={detail.id}
+          disabled={installing}
+          icon={<Play size={14} strokeWidth={1.75} aria-hidden="true" />}
+          // Same path as the 插件 page's 运行技能: a new session with `/<slug> ` in the composer.
+          onClick={() => runSkill(detail.name, detail.slug)}
+        >
+          {t('market.use.action')}
         </Button>
       )}
       {detail.installState === 'installed' && (

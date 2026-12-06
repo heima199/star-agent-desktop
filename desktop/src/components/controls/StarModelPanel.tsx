@@ -22,12 +22,15 @@ function readFavorites(): string[] {
 }
 
 /** Same rules as the STAR web app's model picker, so both show the same tags. */
-export function starModelTags(model: { id: string; name: string; capability?: string }, recommendedId?: string | null): Tag[] {
+export function starModelTags(model: { id: string; name: string; capability?: string; tier?: string; isNew?: boolean }, recommendedId?: string | null): Tag[] {
   const id = `${model.id} ${model.name}`.toLowerCase()
   const cap = (model.capability ?? '').toLowerCase()
   const tokens = new Set(id.split(/[^a-z0-9]+/).filter(Boolean))
   const has = (...words: string[]) => words.some(word => tokens.has(word))
   const tags: Tag[] = []
+  // 后台勾选的 NEW 角标与免费模型（套餐次数内不扣）排在最前。
+  if (model.isNew) tags.push({ label: 'NEW', gold: true })
+  if (model.tier === 'free') tags.push({ label: '免费' })
   if (has('flash', 'lite', 'mini', 'haiku', 'turbo', 'fast')) tags.push({ label: '快线路', gold: true })
   if (recommendedId && model.id === recommendedId) tags.push({ label: '推荐', gold: true })
   if (/reason|think|thinking|-r1|\bo1\b|\bo3\b|opus/.test(id)) tags.push({ label: '思考' })
@@ -73,7 +76,7 @@ export function BrandMark({ name, brandId, logo, color, size = 18 }: { name: str
  * favorites. Other providers keep their own group below the STAR brands, and
  * picking any row goes through the selector's normal selection path.
  */
-export function StarModelPanel({ choices, starProviderId, starModels, brands, recommendedId, query, isSelected, onPick, maxHeight }: {
+export function StarModelPanel({ choices, starProviderId, starModels, brands, recommendedId, query, isSelected, onPick, height }: {
   choices: ModelProviderChoice[]
   starProviderId: string
   starModels: readonly StarChatModel[]
@@ -82,7 +85,8 @@ export function StarModelPanel({ choices, starProviderId, starModels, brands, re
   query: string
   isSelected: (providerId: string | null, modelId: string) => boolean
   onPick: (choice: ModelProviderChoice, model: ModelInfo) => void
-  maxHeight: number
+  /** Fixed body height; both columns scroll inside it. */
+  height: number
 }) {
   const [group, setGroup] = useState('all')
   const [favorites, setFavorites] = useState<string[]>(readFavorites)
@@ -140,7 +144,10 @@ export function StarModelPanel({ choices, starProviderId, starModels, brands, re
   const count = (value: number) => <span className="shrink-0 text-[11px] tabular-nums text-[var(--color-text-tertiary)]">{value}</span>
 
   return (
-    <div data-testid="star-model-panel" className="flex min-h-0 flex-1" style={{ height: maxHeight }}>
+    // `flex-none` with a fixed height: as `flex-1` the basis (0%) resolved
+    // against the popup's content height, so the taller column decided the
+    // popup's size and switching brands (DeepSeek 2 vs ChatGPT 11) resized it.
+    <div data-testid="star-model-panel" className="flex min-h-0 flex-none" style={{ height }}>
       <aside className="flex w-[188px] shrink-0 flex-col gap-px overflow-y-auto border-r border-[var(--color-border)] p-1.5">
         <button type="button" className={side(active === 'all')} onClick={() => setGroup('all')}>
           <span className="flex-1 truncate font-medium">全部模型</span>{count(starRows.length + otherRows.length)}
@@ -174,7 +181,8 @@ export function StarModelPanel({ choices, starProviderId, starModels, brands, re
           const selected = isSelected(row.choice.providerId, row.model.id)
           const fav = favoriteSet.has(favoriteKey(row))
           const brand = row.star ? brandById.get(row.star.brandId) : undefined
-          const tags = row.star ? starModelTags({ id: row.model.id, name: row.model.name, capability: row.star.capability }, recommendedId) : []
+          const tags = row.star ? starModelTags({ id: row.model.id, name: row.model.name, capability: row.star.capability, tier: row.star.tier, isNew: row.star.isNew }, recommendedId) : []
+          const units = row.star?.consumeUnits
           const subtitle = row.star
             ? [row.star.credits ? `${row.star.credits} 积分/次` : '', row.star.contextWindow ? `${row.star.contextWindow >= 1_000_000 ? `${Math.round(row.star.contextWindow / 100_000) / 10}M` : `${Math.round(row.star.contextWindow / 1000)}K`} 上下文` : ''].filter(Boolean).join(' · ')
             : row.model.description
@@ -198,6 +206,16 @@ export function StarModelPanel({ choices, starProviderId, starModels, brands, re
                   <span key={tag.label} className={`rounded-[var(--radius-xs)] px-1.5 py-[2px] text-[11px] font-medium leading-none ${tag.gold ? 'bg-[var(--color-warning-container)] text-[var(--color-warning)]' : 'bg-[var(--color-surface-container-high)] text-[var(--color-text-secondary)]'}`}>{tag.label}</span>
                 ))}
               </span>
+              {/* 后台设置的「每次消耗次数」：一次对话按几次扣，像 3x 这样靠右显示。 */}
+              {units ? (
+                <span
+                  data-testid="star-model-units"
+                  title={`每次对话按 ${units} 次计`}
+                  className="w-7 shrink-0 text-right text-[12px] tabular-nums text-[var(--color-text-tertiary)]"
+                >
+                  {units}x
+                </span>
+              ) : null}
               <button
                 type="button"
                 aria-label={fav ? '取消收藏' : '收藏'}

@@ -16,9 +16,12 @@ export function isInlineImagePath(pathOrName: string | undefined): boolean {
   return !!pathOrName && INLINE_IMAGE_EXTENSION_RE.test(pathOrName)
 }
 
-/** Host-managed ImageGen results already render through their dedicated result card. */
+/**
+ * Host-managed ImageGen results already render through their dedicated result card.
+ * star-agent is the app folder; cc-haha is what older builds — and older transcripts — call it.
+ */
 export function isManagedGeneratedImagePath(filePath: string): boolean {
-  return /(?:^|\/)cc-haha\/generated-images\//.test(filePath.replaceAll('\\', '/'))
+  return /(?:^|\/)(?:star-agent|cc-haha)\/generated-images\//.test(filePath.replaceAll('\\', '/'))
 }
 
 /** Serves a local absolute image path through the local server. */

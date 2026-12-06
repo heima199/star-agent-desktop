@@ -185,8 +185,6 @@ vi.mock('../../i18n', () => ({
       'tabs.closeAllConfirmStop': 'Stop All & Close',
       'tabs.sessionRunning': 'Session running',
       'tabs.openTerminal': 'Open Terminal',
-      'tabs.minimizeToPet': 'Minimize to desktop pet',
-      'tabs.minimizeToPetFailed': 'Could not show the desktop pet',
       'workspace.controls.toggleBottom': 'Toggle bottom panel',
       'workspace.controls.toggleSide': 'Show/hide side panel',
       'tabs.showWorkspace': 'Show Workspace',
@@ -235,9 +233,6 @@ vi.mock('./OpenProjectMenu', () => ({
   },
 }))
 
-vi.mock('./IdeLaunchButton', () => ({
-  IdeLaunchButton: ({ path }: { path: string }) => <div data-testid="ide-launch-button">{path}</div>,
-}))
 
 // The real dialog renders the transcript with html2canvas; here only its mounting matters.
 vi.mock('../star/share/StarShareDialog', () => ({
@@ -358,43 +353,6 @@ describe('TabBar', () => {
 
     Reflect.deleteProperty(window, 'desktopHost')
     Reflect.deleteProperty(window, '__TAURI__')
-  })
-
-  // 对话框可一键最小化为悬浮窗小标: the window goes, the desktop pet stays, and
-  // clicking the pet brings the window back (the pet window's own handler).
-  it('minimizes the window to the desktop pet, turning the pet on first when it was off', async () => {
-    const show = vi.fn().mockResolvedValue(undefined)
-    const minimize = vi.fn().mockResolvedValue(undefined)
-    window.desktopHost = {
-      ...window.desktopHost!,
-      pets: { ...browserHost.pets, show },
-      window: { ...window.desktopHost!.window, minimize },
-    }
-    const { desktopUiPreferencesApi } = await import('../../api/desktopUiPreferences')
-    const pet = { enabled: false, selectedPetId: 'builtin:cloud', size: 1, showTaskPanel: true, collapsed: false, motionEnabled: true, lastSessionId: null }
-    const getPet = vi.spyOn(desktopUiPreferencesApi, 'getPetPreferences').mockResolvedValue({ exists: true, pet })
-    const updatePet = vi.spyOn(desktopUiPreferencesApi, 'updatePetPreferences').mockResolvedValue({ ok: true, pet: { ...pet, enabled: true } })
-    try {
-      const { TabBar } = await import('./TabBar')
-      render(<TabBar />)
-
-      fireEvent.click(screen.getByRole('button', { name: 'Minimize to desktop pet' }))
-      await waitFor(() => expect(minimize).toHaveBeenCalledTimes(1))
-      expect(updatePet).toHaveBeenCalledWith({ enabled: true })
-      expect(show).toHaveBeenCalledTimes(1)
-      expect(updatePet.mock.invocationCallOrder[0]!).toBeLessThan(show.mock.invocationCallOrder[0]!)
-      expect(show.mock.invocationCallOrder[0]!).toBeLessThan(minimize.mock.invocationCallOrder[0]!)
-
-      // A pet that is already on is left as it is.
-      getPet.mockResolvedValue({ exists: true, pet: { ...pet, enabled: true } })
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Minimize to desktop pet' })).toBeEnabled())
-      fireEvent.click(screen.getByRole('button', { name: 'Minimize to desktop pet' }))
-      await waitFor(() => expect(minimize).toHaveBeenCalledTimes(2))
-      expect(updatePet).toHaveBeenCalledTimes(1)
-    } finally {
-      getPet.mockRestore()
-      updatePet.mockRestore()
-    }
   })
 
   it('owns the workspace layout controls in the window header and preserves resources across layout changes', async () => {
@@ -2170,7 +2128,7 @@ describe('TabBar', () => {
     expect(openProjectMenuMock.paths[openProjectMenuMock.paths.length - 1]).toBe('/repo/worktree')
   })
 
-  it('offers the IDE hand-off for the session workdir in every mode', async () => {
+  it('no longer shows the IDE button in any mode (2026-12: the IDE is not shipped)', async () => {
     const { TabBar } = await import('./TabBar')
     const { useTabStore } = await import('../../stores/tabStore')
     const { useChatStore } = await import('../../stores/chatStore')
@@ -2205,12 +2163,61 @@ describe('TabBar', () => {
     await act(async () => {
       render(<TabBar />)
     })
-    expect(screen.getByTestId('ide-launch-button')).toHaveTextContent('/repo/worktree')
+    expect(screen.queryByRole('button', { name: /^IDE/ })).toBeNull()
 
     await act(async () => {
       useStarStore.setState({ mode: 'code' })
     })
-    expect(screen.getByTestId('ide-launch-button')).toHaveTextContent('/repo/worktree')
+    expect(screen.queryByRole('button', { name: /^IDE/ })).toBeNull()
+  })
+
+  it('puts terminal, review, browser and files on the title bar for an open chat (Claude-desktop layout)', async () => {
+    installElectronDesktopHost()
+    const { TabBar } = await import('./TabBar')
+    const { useTabStore } = await import('../../stores/tabStore')
+    const { useWorkspaceStore } = await import('../../stores/workspaceStore')
+    useTabStore.setState({
+      tabs: [{ sessionId: 'tools-session', title: 'Tools', type: 'session', status: 'idle' }],
+      activeTabId: 'tools-session',
+    })
+    const openTarget = vi.spyOn(useWorkspaceStore.getState(), 'openTarget')
+
+    await act(async () => {
+      render(<TabBar />)
+    })
+
+    const tools = screen.getByTestId('titlebar-workspace-tools')
+    for (const name of ['Terminal', 'Review', 'Browser', 'Files']) {
+      expect(within(tools).getByRole('button', { name: new RegExp(name, 'i') })).toBeInTheDocument()
+    }
+    fireEvent.click(within(tools).getByRole('button', { name: /Browser/i }))
+    expect(openTarget).toHaveBeenCalled()
+    openTarget.mockRestore()
+  })
+
+  // 面板打开后它的标签条进了标题栏：四个工具按钮让位，终端标签不再被挤成一个图标。
+  it('drops the title-bar workspace tools once the panel tab strip takes the title bar', async () => {
+    installElectronDesktopHost()
+    const { TabBar } = await import('./TabBar')
+    const { WorkspaceHeaderProvider } = await import('./WorkspaceHeaderContext')
+    const { useTabStore } = await import('../../stores/tabStore')
+    const { useWorkspaceStore } = await import('../../stores/workspaceStore')
+    useTabStore.setState({
+      tabs: [{ sessionId: 'panel-session', title: 'Panel', type: 'session', status: 'idle' }],
+      activeTabId: 'panel-session',
+    })
+
+    await act(async () => {
+      render(<WorkspaceHeaderProvider><TabBar /></WorkspaceHeaderProvider>)
+    })
+    expect(screen.getByTestId('titlebar-workspace-tools')).toBeInTheDocument()
+
+    act(() => {
+      useWorkspaceStore.getState().toggleWorkspace('panel-session')
+    })
+    expect(useWorkspaceStore.getState().getSession('panel-session').layout).not.toBe('hidden')
+    expect(screen.getByTestId('workspace-header-slot')).toBeInTheDocument()
+    expect(screen.queryByTestId('titlebar-workspace-tools')).toBeNull()
   })
 
   it('offers conversation sharing on the active chat tab only', async () => {
@@ -4046,5 +4053,24 @@ describe('TabBar', () => {
         expect(useTabStore.getState().activeTabId).toBe('a')
       })
     })
+  })
+})
+
+describe('TabBar without session tabs (STAR shell, 2026-12)', () => {
+  it('drops the tab strip but keeps the bar as the window frame', async () => {
+    const { useTabStore } = await import('../../stores/tabStore')
+    const { TabBar } = await import('./TabBar')
+    useTabStore.setState({
+      tabs: [{ sessionId: 'tab-1', title: 'Hidden Session', type: 'session', status: 'idle' }],
+      activeTabId: 'tab-1',
+    })
+
+    await act(async () => {
+      render(<TabBar showSessionTabs={false} />)
+    })
+
+    expect(screen.getByTestId('tab-bar')).toBeInTheDocument()
+    expect(screen.queryByText('Hidden Session')).toBeNull()
+    expect(screen.queryByRole('button', { name: /scroll/i })).toBeNull()
   })
 })

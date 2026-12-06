@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { Check } from 'lucide-react'
 
 import { useDismissable } from '@/hooks/useDismissable'
 import { useTranslation } from '../../i18n'
 import type { ReasoningEffortLevel } from '../../types/settings'
-import { COMPOSER_MENU_SECTION, COMPOSER_POPOVER } from '@/components/chat/composerMenuStyles'
+import { COMPOSER_POPOVER } from '@/components/chat/composerMenuStyles'
 import { Switch } from '@/components/ui/Switch'
 
 type Props = {
@@ -18,8 +19,10 @@ type Props = {
   onFastModeChange?: (enabled: boolean) => void
   onClose: () => void
   ariaLabel?: string
-  /** One line under the slider, e.g. how the provider bills a call. */
+  /** One line under the levels, e.g. how the provider bills a call. */
   footnote?: string
+  /** 标「推荐」的档位：模型自己的默认档。 */
+  recommended?: ReasoningEffortLevel
 }
 
 type PopoverPosition = {
@@ -28,7 +31,7 @@ type PopoverPosition = {
   width: number
 }
 
-const POPOVER_WIDTH = 320
+const POPOVER_WIDTH = 300
 const VIEWPORT_MARGIN = 16
 const POPOVER_GAP = 8
 
@@ -44,14 +47,13 @@ export function ReasoningEffortPopover({
   onClose,
   ariaLabel,
   footnote,
+  recommended,
 }: Props) {
   const t = useTranslation()
   // The default used to be a hardcoded Chinese literal, so a caller that left
   // `ariaLabel` off announced the slider in Chinese under every locale.
   const label = ariaLabel ?? t('model.effort')
   const popoverRef = useRef<HTMLDivElement>(null)
-  const sliderRef = useRef<HTMLDivElement>(null)
-  const draggingRef = useRef(false)
   const [position, setPosition] = useState<PopoverPosition | null>(null)
   const selectedIndex = Math.max(0, options.indexOf(value))
   const maxIndex = Math.max(0, options.length - 1)
@@ -102,19 +104,12 @@ export function ReasoningEffortPopover({
 
   if (!open || !position || options.length === 0) return null
 
-  const selectFromClientX = (clientX: number) => {
-    const rect = sliderRef.current?.getBoundingClientRect()
-    if (!rect || rect.width === 0) return
-    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width))
-    const nextIndex = Math.round(ratio * maxIndex)
-    const nextValue = options[nextIndex]
+  const choose = (nextValue: ReasoningEffortLevel | undefined) => {
     if (nextValue && nextValue !== value) onChange(nextValue)
   }
 
   const moveBy = (offset: number) => {
-    const nextIndex = Math.min(maxIndex, Math.max(0, selectedIndex + offset))
-    const nextValue = options[nextIndex]
-    if (nextValue && nextValue !== value) onChange(nextValue)
+    choose(options[Math.min(maxIndex, Math.max(0, selectedIndex + offset))])
   }
 
   return createPortal(
@@ -124,43 +119,23 @@ export function ReasoningEffortPopover({
       className={`fixed z-[var(--z-popover)] ${COMPOSER_POPOVER}`}
       style={{ bottom: position.bottom, left: position.left, width: position.width }}
     >
-      <div data-testid="reasoning-effort-header" className={COMPOSER_MENU_SECTION}>
-        <span data-testid="reasoning-effort-context-label">{label}</span>
-      </div>
+      {/* Claude 桌面端的样子：顶上一句说明，下面竖排各档位，推荐档带标记，选中档打勾。 */}
+      <p data-testid="reasoning-effort-description" className="px-2 pb-1.5 pt-1.5 text-[12px] leading-[1.5] text-[var(--color-text-tertiary)]">
+        {t('model.effortDescription')}
+      </p>
 
-      {/* A five-way segmented control that keeps the slider semantics: one
-          tab stop, arrow keys step, Home/End jump, and a press or drag picks
-          the nearest segment. The segments are its visual, so they are not
-          separate controls. */}
+      {/* 仍是一个 slider：一个 Tab 停靠点，方向键逐档、Home/End 到两端，点哪一档选哪一档。
+          各档是它的外观，不是单独的控件。 */}
       <div
-        ref={sliderRef}
         role="slider"
         tabIndex={0}
         aria-label={label}
+        aria-orientation="vertical"
         aria-valuemin={0}
         aria-valuemax={maxIndex}
         aria-valuenow={selectedIndex}
         aria-valuetext={labels[value]}
-        className="mx-1 mb-1 mt-0.5 grid h-[30px] touch-none cursor-pointer gap-0.5 rounded-[var(--radius-sm)] bg-[var(--color-surface-container)] p-0.5 outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-border-focus)]"
-        style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
-        onClick={(event) => selectFromClientX(event.clientX)}
-        onPointerDown={(event) => {
-          draggingRef.current = true
-          event.currentTarget.setPointerCapture?.(event.pointerId)
-          selectFromClientX(event.clientX)
-        }}
-        onPointerMove={(event) => {
-          if (draggingRef.current) selectFromClientX(event.clientX)
-        }}
-        onPointerUp={(event) => {
-          if (!draggingRef.current) return
-          draggingRef.current = false
-          selectFromClientX(event.clientX)
-          event.currentTarget.releasePointerCapture?.(event.pointerId)
-        }}
-        onPointerCancel={() => {
-          draggingRef.current = false
-        }}
+        className="flex flex-col gap-px rounded-[var(--radius-sm)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-border-focus)]"
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
             event.preventDefault()
@@ -168,20 +143,19 @@ export function ReasoningEffortPopover({
             anchorRef.current?.focus()
             return
           }
-          if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') {
+          // 档位从上往下由低到高：上/左退一档，下/右进一档。
+          if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
             event.preventDefault()
             moveBy(-1)
-          } else if (event.key === 'ArrowRight' || event.key === 'ArrowUp') {
+          } else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
             event.preventDefault()
             moveBy(1)
           } else if (event.key === 'Home') {
             event.preventDefault()
-            const firstValue = options[0]
-            if (firstValue && firstValue !== value) onChange(firstValue)
+            choose(options[0])
           } else if (event.key === 'End') {
             event.preventDefault()
-            const lastValue = options[maxIndex]
-            if (lastValue && lastValue !== value) onChange(lastValue)
+            choose(options[maxIndex])
           }
         }}
       >
@@ -192,17 +166,17 @@ export function ReasoningEffortPopover({
               key={option}
               data-testid="reasoning-effort-stop"
               data-selected={selected || undefined}
-              title={labels[option]}
-              // The lifted segment of `SegmentedControl`: the selected step sits
-              // on the popover's own white with the segment shadow; the rest are
-              // tertiary type on the sunken track.
-              className={`flex min-w-0 items-center justify-center truncate rounded-[var(--radius-xs)] px-1 text-xs transition-colors ${
-                selected
-                  ? 'bg-[var(--color-surface-container-lowest)] font-medium text-[var(--color-text-primary)] shadow-[var(--shadow-segment)]'
-                  : 'text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)]'
-              }`}
+              onClick={() => choose(option)}
+              className={`flex h-8 cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-2 text-[13px] text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-surface-hover)] ${selected ? 'font-medium' : ''}`}
             >
-              {labels[option]}
+              <span className="min-w-0 truncate">{labels[option]}</span>
+              {option === recommended ? (
+                <span data-testid="reasoning-effort-recommended" className="shrink-0 rounded-full bg-[var(--color-surface-container-high)] px-1.5 py-px text-[11px] font-normal text-[var(--color-text-secondary)]">
+                  {t('model.effortRecommended')}
+                </span>
+              ) : null}
+              <span className="flex-1" />
+              {selected ? <Check size={14} strokeWidth={2} aria-hidden="true" className="shrink-0 text-[var(--color-brand)]" /> : null}
             </span>
           )
         })}

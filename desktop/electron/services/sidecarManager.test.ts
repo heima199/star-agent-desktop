@@ -83,14 +83,14 @@ describe('Electron sidecar manager', () => {
     expect(electronHostDiagnosticsFile(
       { CLAUDE_CONFIG_DIR: portableDir },
       path.join(tmpdir(), 'unused-home'),
-    )).toBe(path.join(portableDir, 'cc-haha', 'diagnostics', 'electron-host.log'))
+    )).toBe(path.join(portableDir, 'star-agent', 'diagnostics', 'electron-host.log'))
   })
 
   it('resolves the default Electron host log without consulting real user state', () => {
     const isolatedHome = path.resolve(path.sep, '__cc_haha_injected_test_home__')
 
     expect(electronHostDiagnosticsFile({}, isolatedHome)).toBe(
-      path.join(isolatedHome, '.claude', 'cc-haha', 'diagnostics', 'electron-host.log'),
+      path.join(isolatedHome, '.claude', 'star-agent', 'diagnostics', 'electron-host.log'),
     )
   })
 

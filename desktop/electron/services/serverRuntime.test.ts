@@ -345,25 +345,24 @@ describe('ElectronServerRuntime', () => {
       .not.toBe(path.join(homedir(), '.claude'))
   })
 
-  it('keeps the pet capability independent and exposes it only to the server sidecar', async () => {
-    const runtime = createRuntime()
+  it('hands the server only the local access token and never a pet access token', async () => {
+    // 桌宠已移除，宿主不再签发宠物令牌。父进程环境里残留的同名变量也不能
+    // 传给服务端，否则一个外部已知的令牌就能打开服务端的宠物访问范围。
+    const runtime = createRuntime({ env: { CC_HAHA_PET_ACCESS_TOKEN: 'inherited-pet-token' } })
 
     await runtime.startServer()
 
     const localToken = runtime.getLocalAccessToken()
-    const petToken = runtime.getPetAccessToken()
     expect(localToken.length).toBeGreaterThanOrEqual(32)
-    expect(petToken.length).toBeGreaterThanOrEqual(32)
-    expect(petToken).not.toBe(localToken)
     expect(sidecarMocks.serverPlans[0]!.env.CC_HAHA_LOCAL_ACCESS_TOKEN).toBe(localToken)
-    expect(sidecarMocks.serverPlans[0]!.env.CC_HAHA_PET_ACCESS_TOKEN).toBe(petToken)
+    expect(sidecarMocks.serverPlans[0]!.env).not.toHaveProperty('CC_HAHA_PET_ACCESS_TOKEN')
+    expect('getPetAccessToken' in runtime).toBe(false)
     // The STAR app runs its server with the STAR-only model policy
     expect(sidecarMocks.serverPlans[0]!.env.CC_HAHA_MODEL_POLICY).toBe('star-only')
     for (const adapter of sidecarMocks.spawnSidecar.mock.calls
       .map(([plan]) => plan)
       .filter(plan => plan.args[0] === 'adapters')) {
       expect(adapter.env.CC_HAHA_LOCAL_ACCESS_TOKEN).toBe(localToken)
-      expect(adapter.env.CC_HAHA_PET_ACCESS_TOKEN).toBeUndefined()
     }
   })
 

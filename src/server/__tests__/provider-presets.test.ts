@@ -134,7 +134,7 @@ describe('provider presets API', () => {
       baseUrl: 'https://modelflare.dev',
       apiFormat: 'anthropic',
       authStrategy: 'auth_token',
-      apiKeyUrl: 'https://modelflare.dev/sign-up?utm_source=github&utm_campaign=cchaha',
+      apiKeyUrl: 'https://modelflare.dev/sign-up',
       featured: true,
       isNew: true,
       needsApiKey: true,
@@ -330,6 +330,22 @@ describe('provider presets API', () => {
     expect(qiniuai?.modelContextWindows?.['deepseek/deepseek-v4-pro']).toBe(1000000)
   })
 
+  // 「全局不允许出现 github.com/NanmiCoder/cc-haha 和 cc-haha 的标识」：预设的文案、链接和
+  // 发给上游的请求头都会被用户看到或发到外部，里面不能再带上游项目的名字。
+  test('names no upstream project in preset copy, links or upstream headers', () => {
+    const leaks = PROVIDER_PRESETS.flatMap((preset) => {
+      const visible = JSON.stringify({
+        name: preset.name,
+        promoText: preset.promoText,
+        websiteUrl: preset.websiteUrl,
+        apiKeyUrl: preset.apiKeyUrl,
+        upstreamHeaders: (preset as { upstreamHeaders?: unknown }).upstreamHeaders,
+      })
+      return /cc-?haha|nanmicoder/i.test(visible) ? [preset.id] : []
+    })
+    expect(leaks).toEqual([])
+  })
+
   test('configured presets can expose optional API key and promo metadata', () => {
     const lmstudio = PROVIDER_PRESETS.find((preset) => preset.id === 'lmstudio')
     const ollama = PROVIDER_PRESETS.find((preset) => preset.id === 'ollama')
@@ -360,7 +376,7 @@ describe('provider presets API', () => {
     expect(deepseek?.modelContextWindows?.['deepseek-v4-pro']).toBe(1000000)
     expect(deepseek?.modelContextWindows?.['deepseek-v4-flash']).toBe(1000000)
     expect(zhipu?.apiKeyUrl).toBe('https://www.bigmodel.cn/invite?icode=d41B2qi8Z5xNwTGLNPPF3OZLO2QH3C0EBTSr%2BArzMw4%3D')
-    expect(zhipu?.promoText).toContain('cc-haha')
+    expect(zhipu?.promoText).toContain('新用户权益')
     expect(zhipu?.defaultEnv?.CC_HAHA_SEND_DISABLED_THINKING).toBeUndefined()
     expect(zhipu?.modelContextWindows?.['glm-5.3']).toBe(1000000)
     expect(zhipu?.modelContextWindows?.['glm-5.3-flash']).toBe(1000000)
@@ -401,7 +417,7 @@ describe('provider presets API', () => {
     expect(qiniuai?.modelContextWindows?.['z-ai/glm-5.2']).toBe(1000000)
     expect(qiniuai?.modelContextWindows?.['moonshotai/kimi-k3']).toBe(262144)
     expect(atlascloud?.apiKeyUrl).toBe(
-      'https://www.atlascloud.ai/?utm_source=github&utm_medium=link&utm_campaign=cc-haha',
+      'https://www.atlascloud.ai/',
     )
     expect(atlascloud?.featured).toBe(true)
     expect(custom?.promoText).toBeUndefined()
@@ -534,12 +550,12 @@ describe('provider presets API', () => {
 
     test('sends the session id the gateway requires plus a client-identifying user agent', () => {
       expect(opencodeGo.upstreamHeaders).toEqual({
-        'User-Agent': 'cc-haha/$VERSION',
+        'User-Agent': 'star-agent/$VERSION',
         'x-opencode-session': '$SESSION_ID',
       })
       const resolved = resolveUpstreamHeaders(opencodeGo.upstreamHeaders, { sessionId: 's-1' })
       expect(resolved['x-opencode-session']).toBe('s-1')
-      expect(resolved['User-Agent']).toMatch(/^cc-haha\//)
+      expect(resolved['User-Agent']).toMatch(/^star-agent\//)
     })
 
     test('publishes a context window for every model it offers as a default', () => {

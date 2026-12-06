@@ -789,8 +789,9 @@ describe('Settings > Diagnostics tab', () => {
     expect(screen.getByText(/User and active project/i)).toBeInTheDocument()
     expect(screen.getByText('Healthy: 1 · Not configured: 0 · Missing: 0 · Invalid: 1')).toBeInTheDocument()
     expect(screen.queryByText('<project>/.claude/skills')).not.toBeInTheDocument()
-    expect(screen.getByText(/cc-haha-app-zoom/)).toBeInTheDocument()
-    expect(screen.getByText(/cc-haha-ui-zoom/)).toBeInTheDocument()
+    // 说明安全重置清掉什么时，用人话列出界面状态，不再把 cc-haha-* 存储键名摆给用户看。
+    expect(screen.getByText(/Reset removes only interface state: .*zoom levels/)).toBeInTheDocument()
+    expect(screen.queryByText(/cc-haha-[a-z]/)).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: /Reset safe UI state/i }))
     const dialog = await screen.findByRole('dialog', { name: 'Reset safe UI state' })

@@ -3,26 +3,25 @@ import {
   Blocks,
   Briefcase,
   CalendarClock,
-  CalendarDays,
-  ChevronDown,
-  ChevronUp,
   Code2,
+  Ellipsis,
   FolderOpen,
   Globe,
   Images,
   Kanban,
   KeyRound,
   Library,
-  Lightbulb,
   Orbit,
   Plus,
   Puzzle,
+  Search,
   Share2,
   Wand2,
   type LucideIcon,
 } from 'lucide-react'
 import { MARKET_TAB_ID, SCHEDULED_TAB_ID, CONNECTORS_TAB_ID, useTabStore } from '../../stores/tabStore'
 import { useStarBrand } from '../../stores/starBrandStore'
+import { useUIStore } from '../../stores/uiStore'
 import { isStarTaskActive, useStarStore } from '../../stores/starStore'
 import { STAR_LIBRARY_TAB_ID, STAR_STUDIO_TAB_ID, starStudioTabTitle } from './starTabs'
 import { closeHiddenStarPageTabs, openStarPage, starPageTabId, type StarPageId } from './starPages'
@@ -83,17 +82,17 @@ export function StarSidebarNav({ Item, collapsed, activeTabId, onNewSession, mod
   const studioBadge = running > 0 ? <span className="rounded-full bg-[var(--color-brand)] px-1.5 text-[11px] font-semibold leading-4 text-[var(--color-on-primary)]">{running}</span> : undefined
   const entries: Record<string, Entry> = {
     newTask: { key: 'newTask', label: mode === 'work' ? newTaskLabel : newSessionLabel, icon: Plus, run: onNewSession, shortcut: `${modKey}N` },
+    // Search sits in the list, under 新建任务 (Claude-desktop style).
+    search: { key: 'search', label: '搜索', icon: Search, run: () => useUIStore.getState().openModal('globalSearch'), shortcut: `${modKey}K` },
     newDesign: { key: 'newDesign', label: '新建设计', icon: Plus, ...page('design') },
     board: { key: 'board', label: '看板', icon: Kanban, ...page('board') },
     // One 插件 page in every mode: STAR 首推, the connector catalog and skills.
     plugins: { key: 'plugins', label: extensionsLabel, icon: Puzzle, tabId: MARKET_TAB_ID, run: openTab(MARKET_TAB_ID, extensionsLabel, 'market') },
     scheduled: { key: 'scheduled', label: scheduledLabel, icon: CalendarClock, tabId: SCHEDULED_TAB_ID, run: openTab(SCHEDULED_TAB_ID, scheduledLabel, 'scheduled') },
-    calendar: { key: 'calendar', label: '日历', icon: CalendarDays, ...page('calendar') },
     // 我的文件: what conversations produced (images, videos, pages, documents).
     files: { key: 'files', label: '我的文件', icon: FolderOpen, ...page('files') },
     studio: { key: 'studio', label: '图片与视频', icon: Wand2, tabId: STAR_STUDIO_TAB_ID, run: openTab(STAR_STUDIO_TAB_ID, starStudioTabTitle(brand.name), 'star-studio'), badge: studioBadge },
     library: { key: 'library', label: '资料库', icon: Images, tabId: STAR_LIBRARY_TAB_ID, run: openTab(STAR_LIBRARY_TAB_ID, '资料库', 'star-library') },
-    inspiration: { key: 'inspiration', label: '灵感社区', icon: Lightbulb, ...page('inspiration') },
     kb: { key: 'kb', label: '知识库', icon: Library, ...page('kb') },
     distribution: { key: 'distribution', label: '分销中心', icon: Share2, ...page('distribution') },
     memory: { key: 'memory', label: '记忆图谱', icon: Orbit, ...page('memory') },
@@ -101,15 +100,18 @@ export function StarSidebarNav({ Item, collapsed, activeTabId, onNewSession, mod
   // 远程控制 lives in 设置 → 设备连接 now; 应用, AI 画布 (Design covers it) and
   // 意见反馈 are not sidebar entries. 运行时 is a view of the 记忆图谱 page and
   // 开一个自己的AI站 a section of 分销中心, so each pair has one entry.
-  // 项目 is no entry: a task's folder is picked under the composer. PPT and
-  // 3D Make are hidden pages (see isStarPageHidden).
+  // 项目 is no entry: a task's folder is picked under the composer. PPT,
+  // 3D Make and 灵感社区 are hidden pages (see isStarPageHidden). 日历 is the
+  // 日历 view of 定时任务 now (2026-12), so it has no entry of its own.
   const MODE_ITEMS: Record<typeof mode, string[]> = {
-    work: ['newTask', 'board', 'plugins', 'scheduled', 'calendar', 'files', 'memory'],
-    code: ['newTask', 'plugins', 'scheduled', 'calendar', 'files', 'memory'],
-    design: ['newDesign', 'inspiration', 'studio', 'library', 'plugins', 'memory'],
+    // 看板 and 记忆图谱 live under 更多 (2026-12) so the top stays short.
+    // 定时任务 and 我的文件 joined them under 更多 with the Claude-desktop layout.
+    work: ['newTask', 'search', 'plugins'],
+    code: ['newTask', 'search', 'plugins'],
+    design: ['newDesign', 'studio', 'library', 'plugins', 'memory'],
   }
   const primary = MODE_ITEMS[mode].map(key => entries[key]!)
-  const moreKeys = ['calendar', 'files', 'studio', 'inspiration', 'kb', 'distribution'].filter(key => !MODE_ITEMS[mode].includes(key))
+  const moreKeys = ['scheduled', 'files', 'board', 'memory', 'studio', 'kb', 'distribution'].filter(key => !MODE_ITEMS[mode].includes(key))
   // 推荐 entries open in a tab of the app, one per entry, instead of the system browser.
   const ads: Entry[] = (config?.ads.icons ?? []).map((ad, index) => {
     const tabId = starWebTabId(ad.name, ad.url)
@@ -135,9 +137,11 @@ export function StarSidebarNav({ Item, collapsed, activeTabId, onNewSession, mod
       {primary.map(render)}
       {!collapsed ? (
         <>
-          <button type="button" onClick={() => setMoreOpen(open => !open)} className="mt-1 flex h-[26px] items-center gap-1.5 rounded-[var(--radius-sm)] px-2 text-[12px] text-[var(--color-text-tertiary)] hover:text-[var(--color-text-secondary)]">
-            {moreOpen ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}{moreOpen ? '收起' : '更多'}
-          </button>
+          {/* 与 Claude 桌面端一致：「··· 更多」是一行普通导航项，点开在下方展开其余入口。 */}
+          <Item active={false} collapsed={false} label={moreOpen ? '收起' : '更多'} onClick={() => setMoreOpen(open => !open)}
+            icon={<Ellipsis size={16} strokeWidth={ICON_STROKE} aria-hidden="true" />}>
+            {moreOpen ? '收起' : '更多'}
+          </Item>
           {moreOpen ? (
             <>
               {moreKeys.map(key => render(entries[key]!))}

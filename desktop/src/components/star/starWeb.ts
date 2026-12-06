@@ -2,6 +2,17 @@ import { isWorkspaceBrowserAvailable } from '../../lib/workspace/browserHost'
 import { STAR_WEB_TAB_PREFIX, useTabStore } from '../../stores/tabStore'
 import { openExternal } from './starPages'
 
+/** 网页版地址：账户菜单「打开网页版」与邀请链接共用。 */
+export const STAR_WEB_HOME = 'https://bo.spkx.cn'
+
+/**
+ * 邀请链接：网页版的 /spkx-auth/invite/<邀请码> 先记下邀请码（30 天 Cookie）再跳到首页，
+ * 好友登录或注册时由网页版把邀请关系交给后端绑定（与网页版邀请卡片同一个格式）。
+ */
+export function starInviteLink(code: string): string {
+  return `${STAR_WEB_HOME}/spkx-auth/invite/${encodeURIComponent(code)}`
+}
+
 /** The http(s) address `value` names, or null: nothing else opens as a web page. */
 export function starWebUrl(value: string): string | null {
   try {

@@ -48,7 +48,7 @@ async function settle() {
   })
 }
 
-const dialogProfile = { displayName: 'Ada', subtitle: 'github.com/NanmiCoder/cc-haha' }
+const dialogProfile = { displayName: 'Ada', subtitle: 'github.com/octo-org/octo-repo' }
 
 function dialogElement(open: boolean, onClose: () => void, overrides: Partial<Parameters<typeof ShareImageDialog>[0]> = {}) {
   return (
@@ -134,7 +134,7 @@ describe('ShareImageDialog', () => {
 
     const select = screen.getByLabelText('Image theme') as HTMLSelectElement
     expect(Array.from(select.options).map((option) => option.value)).toEqual([
-      'current', 'white', 'paper', 'warm-classic', 'celadon', 'dark', 'ink-blue',
+      'current', 'white', 'paper', 'warm-classic', 'celadon', 'dark', 'black', 'ink-blue',
     ])
     expect(select.value).toBe('current')
   })
@@ -150,7 +150,8 @@ describe('ShareImageDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save PNG' }))
 
     expect(clicks).toHaveLength(1)
-    expect(clicks[0]!.download).toMatch(/^cc-haha-token-usage-\d{8}\.png$/)
+    // 保存下来的文件名不再带上游项目名 cc-haha。
+    expect(clicks[0]!.download).toMatch(/^token-usage-\d{8}\.png$/)
   })
 
   it('copies the image to the clipboard and says so, or says it could not', async () => {

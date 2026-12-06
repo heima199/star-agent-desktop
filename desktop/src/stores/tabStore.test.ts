@@ -376,41 +376,25 @@ describe('tabStore', () => {
 
   // The Design tab used to be memory only: a reload dropped it, and with it the
   // open project's canvas, leaving the project's chat as a plain session tab.
-  it('saves the Design tab with its open project and restores both after a reload', async () => {
+  it('drops a Design tab saved by an older build now that Design is retired', async () => {
     const designTabId = `${STAR_PAGE_TAB_PREFIX}design`
-    useTabStore.getState().openTab(designTabId, 'Design', 'star-page')
-    useTabStore.getState().setTabPageParams(designTabId, { project: 'proj-1' })
-
-    const saved = JSON.parse(localStorage.getItem('cc-haha-open-tabs')!)
-    expect(saved).toEqual({
+    localStorage.setItem('cc-haha-open-tabs', JSON.stringify({
       openTabs: [{ sessionId: designTabId, title: 'Design', type: 'star-page', pageParams: { project: 'proj-1' } }],
       activeTabId: designTabId,
-    })
+    }))
 
-    useTabStore.setState({ tabs: [], activeTabId: null })
     await useTabStore.getState().restoreTabs()
 
-    expect(useTabStore.getState().tabs).toEqual([{
-      sessionId: designTabId,
-      title: 'Design',
-      type: 'star-page',
-      status: 'idle',
-      pageId: 'design',
-      pageParams: { project: 'proj-1' },
-    }])
-    expect(useTabStore.getState().activeTabId).toBe(designTabId)
+    expect(useTabStore.getState().tabs).toEqual([])
+    expect(useTabStore.getState().activeTabId).toBeNull()
     // A STAR page id is not a chat: restore must not look it up as one.
     expect(sessionsApi.getSummary).not.toHaveBeenCalled()
   })
 
-  it('forgets the project once the Design tab is back on its home', () => {
-    const designTabId = `${STAR_PAGE_TAB_PREFIX}design`
-    useTabStore.getState().openTab(designTabId, 'Design', 'star-page')
-    useTabStore.getState().setTabPageParams(designTabId, { project: 'proj-1' })
-    useTabStore.getState().setTabPageParams(designTabId, undefined)
+  it('no longer saves a Design tab', () => {
+    useTabStore.getState().openTab(`${STAR_PAGE_TAB_PREFIX}design`, 'Design', 'star-page')
 
-    expect(useTabStore.getState().tabs[0]).not.toHaveProperty('pageParams')
-    expect(JSON.parse(localStorage.getItem('cc-haha-open-tabs')!).openTabs[0]).not.toHaveProperty('pageParams')
+    expect(JSON.parse(localStorage.getItem('cc-haha-open-tabs')!).openTabs).toEqual([])
   })
 
   it('still keeps the other STAR pages out of tab storage', () => {

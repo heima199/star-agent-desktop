@@ -342,7 +342,7 @@ const mainSource = fs.readFileSync(path.join(desktopRoot, 'electron', 'main.ts')
 const workspaceBrowserHostSource = mainSource
   .slice(
     mainSource.indexOf('function getWorkspaceBrowserService()'),
-    mainSource.indexOf('async function listCustomPets()'),
+    mainSource.indexOf('function currentWindow(event'),
   )
   // Comments explain what is deliberately absent, so they must not count as
   // the code being present.
@@ -415,7 +415,7 @@ describe('Electron workspace browser service', () => {
   it('names the one shared persistent partition every guest must use', () => {
     // The attach policy admits only this partition; a per-tab partition would
     // be the bug: `storageId` restores a page, it never forks the cookie jar.
-    expect(WORKSPACE_BROWSER_PARTITION).toBe('persist:cc-haha-browser-app')
+    expect(WORKSPACE_BROWSER_PARTITION).toBe('persist:star-agent-browser-app')
   })
 
   it('hides a page without ever destroying it', async () => {

@@ -31,15 +31,6 @@ const mocks = vi.hoisted(() => ({
   webviewUnlisten: vi.fn(),
   isMobile: false,
   isTauriRuntime: false,
-  voiceSupported: vi.fn(() => false),
-  voiceStartRecording: vi.fn(),
-  voiceTranscribe: vi.fn(),
-  voiceCatalog: vi.fn(async () => ({
-    supported: false,
-    providers: [],
-    preferences: { enabled: false, providerId: 'sensevoice-local', language: 'auto', downloadSource: 'auto' },
-    limits: { maxAudioSeconds: 60, maxAudioBytes: 1_000_000 },
-  })),
 }))
 
 vi.mock('../api/client', async (importOriginal) => ({
@@ -55,24 +46,6 @@ vi.mock('../api/sessions', () => ({
     getMessages: mocks.getMessages,
     getSlashCommands: mocks.getSlashCommands,
   },
-}))
-
-vi.mock('@/api/voice', () => ({
-  voiceApi: {
-    catalog: mocks.voiceCatalog,
-    transcribe: mocks.voiceTranscribe,
-    providerStatus: vi.fn(),
-    updatePreferences: vi.fn(),
-    prepare: vi.fn(),
-    cancelPrepare: vi.fn(),
-    removeAssets: vi.fn(),
-  },
-}))
-
-vi.mock('@/features/voiceInput/recorder', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/features/voiceInput/recorder')>()),
-  isVoiceCaptureSupported: mocks.voiceSupported,
-  startRecording: mocks.voiceStartRecording,
 }))
 
 vi.mock('../api/skills', () => ({
@@ -216,8 +189,7 @@ import { useWorkflowStore } from '../stores/workflowStore'
 import type { RepositoryContextResult } from '../api/sessions'
 import { browserHost } from '../lib/desktopHost/browserHost'
 import { AGENT_TEAMS_NOTICE_STORAGE_KEY } from '../lib/agentTeamsNotice'
-import { getComposerElement, getComposerText, getComposerView, setComposerSelection, setComposerText } from '../components/chat/composerTestUtils'
-import { useVoiceInputStore } from '../stores/voiceInputStore'
+import { getComposerElement, getComposerText, setComposerText } from '../components/chat/composerTestUtils'
 import { seedStarComposer } from '../components/star/starComposerSeed'
 
 function okRepositoryContext(overrides: Partial<RepositoryContextResult> = {}): RepositoryContextResult {
@@ -314,8 +286,6 @@ describe('EmptySession', () => {
     mocks.webviewDragHandlers.length = 0
     mocks.isMobile = false
     mocks.isTauriRuntime = false
-    mocks.voiceSupported.mockReturnValue(false)
-    useVoiceInputStore.setState({ catalog: null, loading: false, error: null })
     useSettingsStore.setState({ locale: 'en', activeProviderName: null, permissionMode: 'default', leanModeEnabled: false })
     useSessionStore.setState(initialSessionState, true)
     useChatStore.setState(initialChatState, true)
@@ -2414,7 +2384,74 @@ describe('EmptySession', () => {
   // The retained new-session draft: "New session" may move it to another
   // project only while nothing unsent is in it, so it has to say when it holds
   // something.
+  it('shows a busy send button while the session is created and sends the prompt once', async () => {
+    let resolveCreate: (value: { sessionId: string }) => void = () => {}
+    mocks.createSession.mockImplementation(() => new Promise((resolve) => { resolveCreate = resolve }))
+    render(<EmptySession />)
+    const prompt = '{"task":"' + 'x'.repeat(4000) + '"}'
+    setComposerText(prompt, prompt.length)
+
+    fireEvent.click(screen.getByRole('button', { name: /Run/i }))
+
+    // Immediate feedback: the arrow becomes a spinner and refuses a second press.
+    const busy = await screen.findByRole('button', { name: 'Creating session…' })
+    expect(busy).toHaveAttribute('aria-busy', 'true')
+    expect(busy).toBeDisabled()
+    fireEvent.click(busy)
+    fireEvent.keyDown(getComposerElement(), { key: 'Enter' })
+
+    await waitFor(() => expect(mocks.createSession).toHaveBeenCalledTimes(1))
+    await act(async () => { resolveCreate({ sessionId: 'busy-session' }) })
+
+    await waitFor(() => expect(useTabStore.getState().activeTabId).toBe('busy-session'))
+    const sends = mocks.wsSend.mock.calls.filter(([, message]) => message?.type === 'user_message')
+    expect(sends).toHaveLength(1)
+  })
+
+  it('surfaces a failed session creation as a toast and gives the send button back', async () => {
+    mocks.createSession.mockRejectedValueOnce(new Error('sidecar unreachable'))
+    render(<EmptySession />)
+    setComposerText('draft question', 14)
+
+    fireEvent.click(screen.getByRole('button', { name: /Run/i }))
+
+    await waitFor(() => expect(useUIStore.getState().toasts).toContainEqual(expect.objectContaining({
+      type: 'error',
+      message: 'sidecar unreachable',
+    })))
+    const run = screen.getByRole('button', { name: /Run/i })
+    expect(run).toBeEnabled()
+    expect(run).not.toHaveAttribute('aria-busy')
+    expect(getComposerText()).toBe('draft question')
+  })
+
   describe('as the retained new-session draft', () => {
+    it('opens the side panel from Ctrl+Shift+B on the draft home, as the title-bar button does', async () => {
+      mocks.createSession.mockResolvedValue({ sessionId: 'shortcut-session' })
+      useUIStore.getState().startNewSessionDraft('/workspace/project')
+      const draft = useUIStore.getState().newSessionDraft!
+      render(<EmptySession draftRevision={draft.revision} initialWorkDir="/workspace/project" />)
+
+      fireEvent.keyDown(document, { key: 'B', code: 'KeyB', ctrlKey: true, shiftKey: true })
+
+      await waitFor(() => expect(mocks.createSession).toHaveBeenCalledTimes(1))
+      await waitFor(() => {
+        expect(useWorkspaceStore.getState().getSession('shortcut-session').layout).toBe('split')
+      })
+      expect(useTabStore.getState().activeTabId).toBe('shortcut-session')
+    })
+
+    it('leaves workspace shortcuts alone when the draft is not on screen', () => {
+      useUIStore.getState().startNewSessionDraft('/workspace/project')
+      const draft = useUIStore.getState().newSessionDraft!
+      render(<EmptySession draftRevision={draft.revision} initialWorkDir="/workspace/project" visible={false} />)
+
+      fireEvent.keyDown(document, { key: 'B', code: 'KeyB', ctrlKey: true, shiftKey: true })
+
+      expect(useUIStore.getState().draftWorkspaceRequest).toBeNull()
+      expect(mocks.createSession).not.toHaveBeenCalled()
+    })
+
     it('tells the draft whether it holds unsent text', () => {
       useUIStore.getState().startNewSessionDraft('')
       const draft = useUIStore.getState().newSessionDraft!
@@ -2873,159 +2910,24 @@ describe('EmptySession', () => {
     })
   })
 
-  describe('voice input', () => {
-    let finishTranscription: (text: string) => void
-    let activeRecording: { getLevel: () => number; stop: ReturnType<typeof vi.fn>; cancel: ReturnType<typeof vi.fn> }
-
+  // 语音输入已移除：新会话页工具栏里模型选择后面紧跟发送键，不再夹着麦克风；
+  // 录音时曾被隐藏的左右两组控件也一直可见。
+  describe('without voice input', () => {
     beforeEach(() => {
-      activeRecording = {
-        getLevel: () => 0,
-        stop: vi.fn(async () => ({ wav: new Blob(['wav']), seconds: 2 })),
-        cancel: vi.fn(),
-      }
-      mocks.voiceSupported.mockReturnValue(true)
-      useVoiceInputStore.setState({
-        catalog: {
-          supported: true,
-          providers: [{
-            info: { id: 'sensevoice-local', name: 'SenseVoice', location: 'local', languages: ['auto', 'zh'] },
-            preparation: { phase: 'ready' },
-          }],
-          preferences: { enabled: true, providerId: 'sensevoice-local', language: 'zh', downloadSource: 'auto' },
-          limits: { maxAudioSeconds: 60, maxAudioBytes: 1_000_000 },
-        },
-      })
-      mocks.voiceStartRecording.mockImplementation(async () => activeRecording)
-      mocks.voiceTranscribe.mockImplementation(() => new Promise((resolve) => {
-        finishTranscription = (text) => resolve({ text, audioSeconds: 2, inferenceSeconds: 0.1 })
-      }))
-      // Voice input exists only in the desktop app (the outer beforeEach resets this).
+      // 麦克风按钮当初只在桌面端出现，所以按桌面端渲染来确认它已不存在（外层 beforeEach 会复位）。
       mocks.isTauriRuntime = true
-      // jsdom has no canvas; the recording bar's trace draws nothing without one.
-      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
     })
 
-    async function dictate() {
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: /^Dictate( \(.+\))?$/ }))
-      })
-      await act(async () => {
-        fireEvent.click(await screen.findByRole('button', { name: 'Stop recording and transcribe' }))
-      })
-      await screen.findByRole('button', { name: 'Transcribing…' })
-    }
-
-    it('puts the microphone between the model picker and the send button', () => {
+    it.each([false, true])('puts the send button right after the model picker (lean mode enabled: %s)', (leanModeEnabled) => {
+      useSettingsStore.setState({ leanModeEnabled })
       render(<EmptySession />)
 
-      const model = screen.getByTestId('model-selector')
-      const voice = screen.getByTestId('voice-input')
-      const run = screen.getByRole('button', { name: 'Run' })
-      expect(model.nextElementSibling).toBe(voice)
-      expect(voice.nextElementSibling).toBe(run)
-    })
-
-    it('keeps the microphone right after the model picker when the lean mode is enabled', () => {
-      useSettingsStore.setState({ leanModeEnabled: true })
-      render(<EmptySession />)
-
-      const model = screen.getByTestId('model-selector')
-      const voice = screen.getByTestId('voice-input')
-      const run = screen.getByRole('button', { name: 'Run' })
-      expect(model.nextElementSibling).toBe(voice)
-      expect(voice.nextElementSibling).toBe(run)
-    })
-
-    it('does not render the microphone until dictation is ready', () => {
-      mocks.voiceSupported.mockReturnValue(false)
-      render(<EmptySession />)
       expect(screen.queryByTestId('voice-input')).toBeNull()
-    })
-
-    it('does not render the microphone in the browser (H5)', () => {
-      mocks.isTauriRuntime = false
-      render(<EmptySession />)
-      expect(screen.queryByTestId('voice-input')).toBeNull()
-    })
-
-    it('writes dictated text at the caret without starting a session', async () => {
-      render(<EmptySession />)
-      setComposerText('ab', 1)
-      vi.spyOn(getComposerView(), 'hasFocus').mockReturnValue(true)
-      setComposerSelection(1)
-
-      await dictate()
-      await act(async () => {
-        finishTranscription('你好')
-      })
-
-      expect(getComposerText()).toBe('a你好b')
-      expect(mocks.createSession).not.toHaveBeenCalled()
-    })
-
-    it('starts the session with the dictated text when sent from the recording bar', async () => {
-      render(<EmptySession />)
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: /^Dictate( \(.+\))?$/ }))
-      })
-      // The bar takes the toolbar's row: its controls, Run included, are hidden.
-      expect(screen.getByTestId('voice-recording-bar')).toBeVisible()
-      expect(screen.queryByRole('button', { name: 'Run' })).toBeNull()
-
-      await act(async () => {
-        fireEvent.click(await screen.findByRole('button', { name: 'Transcribe and send' }))
-      })
-      expect(mocks.createSession).not.toHaveBeenCalled()
-      await act(async () => {
-        finishTranscription('你好')
-      })
-
-      await waitFor(() => {
-        expect(mocks.wsSend).toHaveBeenCalledWith('draft-session', {
-          type: 'user_message',
-          content: '你好',
-          attachments: [],
-        })
-      })
-    })
-
-    it('keeps the text aside when the draft was edited while it was being recognised', async () => {
-      render(<EmptySession />)
-      setComposerText('hello', 5)
-
-      await dictate()
-      setComposerText('hello there', 11)
-      await act(async () => {
-        finishTranscription('dictated')
-      })
-
-      expect(getComposerText()).toBe('hello there')
-      expect(screen.getByTestId('voice-input-pending-text')).toHaveTextContent('dictated')
-    })
-
-    it('holds a result that arrives during an IME composition in the composer', async () => {
-      render(<EmptySession />)
-      await dictate()
-
-      fireEvent.compositionStart(getComposerElement())
-      await act(async () => {
-        finishTranscription('你好')
-      })
-
-      expect(getComposerText()).toBe('')
-      expect(screen.getByTestId('voice-input-pending-text')).toHaveTextContent('你好')
-    })
-
-    it('releases the microphone when the page is left mid-recording', async () => {
-      const { unmount } = render(<EmptySession />)
-      await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: /^Dictate( \(.+\))?$/ }))
-      })
-      await screen.findByRole('button', { name: 'Stop recording and transcribe' })
-
-      unmount()
-
-      expect(activeRecording.cancel).toHaveBeenCalledTimes(1)
+      expect(screen.queryByTestId('voice-recording-bar')).toBeNull()
+      expect(screen.queryByRole('button', { name: /Dictate|microphone/i })).toBeNull()
+      expect(screen.getByTestId('model-selector').nextElementSibling).toBe(screen.getByRole('button', { name: 'Run' }))
+      expect(screen.getByTestId('empty-session-toolbar-leading')).toBeVisible()
+      expect(screen.getByTestId('empty-session-toolbar-trailing')).toBeVisible()
     })
   })
 

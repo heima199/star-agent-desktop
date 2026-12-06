@@ -10,7 +10,7 @@ vi.mock('./starPages', async (importOriginal) => {
 })
 
 import { useStarStore, type StarMode } from '../../stores/starStore'
-import { useTabStore } from '../../stores/tabStore'
+import { SCHEDULED_TAB_ID, useTabStore } from '../../stores/tabStore'
 import { StarSidebarNav } from './StarSidebarNav'
 
 function Item({ label, onClick }: { label: string; onClick: () => void; children: ReactNode }) {
@@ -51,31 +51,43 @@ describe('StarSidebarNav', () => {
     fireEvent.click(screen.getByRole('button', { name: '更多' }))
 
     const shown = labels()
-    // 项目: a task's folder is picked under the composer instead.
-    for (const gone of ['远程控制', '应用', 'AI 画布', '意见反馈', '运行时', '开一个自己的AI站', '项目']) {
+    // 项目: a task's folder is picked under the composer instead. 灵感社区 is
+    // retired, and 日历 is the 日历 view of 定时任务 (2026-12).
+    for (const gone of ['远程控制', '应用', 'AI 画布', '意见反馈', '运行时', '开一个自己的AI站', '项目', '灵感社区', '日历']) {
       expect(shown).not.toContain(gone)
     }
     expect(shown).toContain('记忆图谱')
     expect(shown).toContain('插件')
-    expect(shown).toContain('日历')
+    expect(shown).toContain('定时任务')
   })
 
-  it.each<StarMode>(['work', 'code'])('offers 日历 right after 定时任务 in %s mode', (mode) => {
+  it.each<StarMode>(['work', 'code'])('leads with 新建 / 搜索 / 插件 and keeps the rest under 更多 in %s mode (Claude-desktop layout)', (mode) => {
     renderNav(mode)
+    expect(labels().slice(0, 3)).toEqual([mode === 'work' ? '新建任务' : expect.any(String), '搜索', expect.any(String)])
+    for (const label of ['定时任务', '我的文件']) expect(labels()).not.toContain(label)
 
+    fireEvent.click(screen.getByRole('button', { name: '更多' }))
     const shown = labels()
-    expect(shown.indexOf('日历')).toBe(shown.indexOf('定时任务') + 1)
-    fireEvent.click(screen.getByRole('button', { name: '日历' }))
-    expect(pageMocks.openStarPage).toHaveBeenLastCalledWith('calendar')
-  })
-
-  it.each<StarMode>(['work', 'code'])('offers 我的文件 right after 日历 in %s mode', (mode) => {
-    renderNav(mode)
-
-    const shown = labels()
-    expect(shown.indexOf('我的文件')).toBe(shown.indexOf('日历') + 1)
+    expect(shown.indexOf('我的文件')).toBe(shown.indexOf('定时任务') + 1)
     fireEvent.click(screen.getByRole('button', { name: '我的文件' }))
     expect(pageMocks.openStarPage).toHaveBeenLastCalledWith('files')
+  })
+
+  it.each<StarMode>(['work', 'code'])('keeps 看板 and 记忆图谱 under 更多 in %s mode', (mode) => {
+    renderNav(mode)
+    for (const label of ['看板', '记忆图谱']) expect(labels()).not.toContain(label)
+
+    fireEvent.click(screen.getByRole('button', { name: '更多' }))
+    const shown = labels()
+    for (const label of ['看板', '记忆图谱']) expect(shown).toContain(label)
+    fireEvent.click(screen.getByRole('button', { name: '看板' }))
+    expect(pageMocks.openStarPage).toHaveBeenLastCalledWith('board')
+  })
+
+  // 设计模式的首屏原来有「灵感社区」：现在只剩新建设计、图片与视频、资料库、插件和记忆图谱。
+  it('leads design mode without 灵感社区', () => {
+    renderNav('design')
+    expect(labels().slice(0, 5)).toEqual(['新建设计', '图片与视频', '资料库', '插件', '记忆图谱'])
   })
 
   it('keeps 我的文件 under 更多 in design mode', () => {
@@ -85,7 +97,6 @@ describe('StarSidebarNav', () => {
     fireEvent.click(screen.getByRole('button', { name: '更多' }))
     const shown = labels()
     expect(shown.filter((label) => label === '我的文件')).toHaveLength(1)
-    expect(shown.indexOf('我的文件')).toBe(shown.indexOf('日历') + 1)
     fireEvent.click(screen.getByRole('button', { name: '我的文件' }))
     expect(pageMocks.openStarPage).toHaveBeenLastCalledWith('files')
   })
@@ -99,21 +110,39 @@ describe('StarSidebarNav', () => {
     expect(labels()).not.toContain('3D Make')
   })
 
-  it('closes a PPT or 3D Make tab still open, and neither page opens again', async () => {
+  it('closes a PPT, 3D Make or 灵感社区 tab still open, and none of them opens again', async () => {
     const actual = await vi.importActual<typeof import('./starPages')>('./starPages')
-    const tab = (id: 'ppt' | '3d' | 'calendar') => ({ sessionId: actual.starPageTabId(id), title: id, type: 'star-page' as const, status: 'idle' as const })
-    useTabStore.setState({ tabs: [tab('3d'), tab('calendar'), tab('ppt')], activeTabId: actual.starPageTabId('calendar') })
+    const tab = (id: 'ppt' | '3d' | 'inspiration' | 'board') => ({ sessionId: actual.starPageTabId(id), title: id, type: 'star-page' as const, status: 'idle' as const })
+    useTabStore.setState({ tabs: [tab('3d'), tab('board'), tab('inspiration'), tab('ppt')], activeTabId: actual.starPageTabId('board') })
     try {
       renderNav('work')
-      expect(useTabStore.getState().tabs.map(item => item.sessionId)).toEqual([actual.starPageTabId('calendar')])
+      expect(useTabStore.getState().tabs.map(item => item.sessionId)).toEqual([actual.starPageTabId('board')])
 
       actual.openStarPage('ppt')
       actual.openStarPage('3d')
+      actual.openStarPage('inspiration')
       expect(useTabStore.getState().tabs).toHaveLength(1)
       expect(actual.isStarPageHidden('ppt')).toBe(true)
-      expect(actual.isStarPageHidden('calendar')).toBe(false)
+      expect(actual.isStarPageHidden('inspiration')).toBe(true)
+      expect(actual.isStarPageHidden('board')).toBe(false)
     } finally {
       useTabStore.setState({ tabs: [], activeTabId: null })
+    }
+  })
+
+  // 日历并进了定时任务：谁再打开「日历」页（例如看板的「在日历中查看」），都落到定时任务的日历视图。
+  it('sends 日历 to the 定时任务 tab, opened on its 日历 view', async () => {
+    const actual = await vi.importActual<typeof import('./starPages')>('./starPages')
+    localStorage.removeItem('cc-haha.scheduled.view')
+    try {
+      actual.openStarPage('calendar')
+      const { tabs, activeTabId } = useTabStore.getState()
+      expect(tabs.map(item => [item.sessionId, item.type])).toEqual([[SCHEDULED_TAB_ID, 'scheduled']])
+      expect(activeTabId).toBe(SCHEDULED_TAB_ID)
+      expect(localStorage.getItem('cc-haha.scheduled.view')).toBe('calendar')
+    } finally {
+      useTabStore.setState({ tabs: [], activeTabId: null })
+      localStorage.removeItem('cc-haha.scheduled.view')
     }
   })
 

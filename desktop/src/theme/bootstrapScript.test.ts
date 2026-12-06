@@ -207,7 +207,8 @@ describe('index.html pre-hydration theme script', () => {
     stubMatchMedia(false)
 
     try {
-      expect(runBootstrapScript().theme).toBe('white')
+      // 读不到存储就和新安装一样：默认的深色。
+      expect(runBootstrapScript().theme).toBe('dark')
     } finally {
       if (original) Object.defineProperty(window, 'localStorage', original)
     }
@@ -218,6 +219,24 @@ describe('index.html pre-hydration theme script', () => {
     stubMatchMedia(true)
 
     expect(runBootstrapScript().theme).toBe('white')
+  })
+
+  it('starts a fresh install on the default 深色 palette even when the OS is light', () => {
+    seedStorage({})
+    stubMatchMedia(false)
+
+    const result = runBootstrapScript()
+    expect(result.theme).toBe('dark')
+    expect(result.colorScheme).toBe('dark')
+  })
+
+  it('keeps 纯黑 as its own palette instead of folding it onto 深色', () => {
+    seedStorage({ theme: 'black' })
+    stubMatchMedia(false)
+
+    const result = runBootstrapScript()
+    expect(result.theme).toBe('black')
+    expect(result.colorScheme).toBe('dark')
   })
 
   it('starts a fresh install dark when the OS is dark', () => {

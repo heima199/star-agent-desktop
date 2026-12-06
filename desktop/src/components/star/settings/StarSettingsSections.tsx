@@ -11,9 +11,12 @@ import { useUIStore } from '@/stores/uiStore'
 import { formatStarCredits, starUserName, useStarStore } from '@/stores/starStore'
 import { useStarBrand } from '@/stores/starBrandStore'
 import type { Locale } from '@/i18n'
-import type { NetworkProxyMode, ThemeMode } from '@/types/settings'
+import { isDarkTheme, type NetworkProxyMode, type ThemeMode } from '@/types/settings'
+import { normalizeThemeMode } from '@/theme/systemAppearance'
 import { ACCENT_PRESETS, MONO_ACCENT, accentPalette } from '@/theme/accent'
 import { BrandMark } from '@/components/controls/StarModelPanel'
+import { Progress } from '@/components/ui/Progress'
+import { starModelUsage, usageRatio } from '@/components/star/StarAccountDock'
 
 const toast = (type: 'success' | 'error' | 'info', message: string) => useUIStore.getState().addToast({ type, message })
 const select = 'h-8 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-container-lowest)] px-2.5 text-[13px] text-[var(--color-text-primary)] outline-none'
@@ -315,7 +318,10 @@ export function StarPlanSection() {
   useEffect(() => { if (signedIn) void useStarStore.getState().refreshQuota() }, [signedIn])
   const usage = (label: string, item?: { quota: number; used: number; period?: string }) => item ? (
     <SettingsRow title={label} description={item.period ? `周期：${item.period}` : undefined}>
-      <span className="text-[13px] tabular-nums text-[var(--color-text-secondary)]">{item.used.toLocaleString()} / {item.quota.toLocaleString()}</span>
+      <span className="flex w-[200px] flex-col items-end gap-1.5">
+        <span className="text-[13px] tabular-nums text-[var(--color-text-secondary)]">{item.used.toLocaleString()} / {item.quota.toLocaleString()}</span>
+        <Progress tone="spectrum" size="sm" value={usageRatio(item)} label={`${label}用量`} />
+      </span>
     </SettingsRow>
   ) : null
   if (!signedIn) {
@@ -342,14 +348,14 @@ export function StarPlanSection() {
           <div className="mt-1 text-[12px] text-[var(--color-text-tertiary)]">{quota?.checkin ? (quota.checkin.checked ? '今日已签到' : '今日未签到') : ''}</div>
           <div className="mt-3 flex gap-2">
             <button type="button" onClick={() => useStarStore.getState().openUpgrade('credits')} className="h-8 rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-[13px] hover:bg-[var(--color-surface-hover)]">购买积分</button>
-            <button type="button" disabled={quota?.checkin?.checked} onClick={() => void starApi.checkin().then(() => { toast('success', '签到成功'); void useStarStore.getState().refreshQuota() }).catch(error => toast('error', starErrorText(error)))} className="inline-flex h-8 items-center gap-1 rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-[13px] hover:bg-[var(--color-surface-hover)] disabled:opacity-50"><Gift size={13} aria-hidden="true" />签到</button>
+            <button type="button" onClick={() => useStarStore.getState().openCheckin()} className="inline-flex h-8 items-center gap-1 rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-[13px] hover:bg-[var(--color-surface-hover)]"><Gift size={13} aria-hidden="true" />{quota?.checkin?.checked ? '签到记录' : '签到'}</button>
           </div>
         </div>
       </div>
       <SettingsSection title="用量">
         <SettingsGroup>
-          {usage('普通模型', quota?.normal)}
-          {usage('高级模型', quota?.premium)}
+          {/* 只有一种对话额度，只列「高级模型」一行（见 starModelUsage）。 */}
+          {usage('高级模型', starModelUsage(quota))}
           <SettingsRow title="兑换码" description="兑换会员时长或积分">
             <span className="flex gap-2">
               <input value={code} onChange={event => setCode(event.target.value)} placeholder="输入兑换码" className={`${select} w-[180px]`} />
@@ -369,10 +375,10 @@ function accentDot(accent: string, dark: boolean): string {
   return accentPalette(accent, dark)?.['--cc-ac'] ?? (dark ? '#ECECEA' : '#1F1E1C')
 }
 
-function ThemePreview({ dark, accent }: { dark: boolean; accent: string }) {
-  // Content card on the darker ground, sidebar a step lighter: 深色 is #121212 / #181817.
-  const page = dark ? '#121212' : '#ffffff'
-  const side = dark ? '#181817' : '#f5f4f1'
+function ThemePreview({ dark, accent, black = false }: { dark: boolean; accent: string; black?: boolean }) {
+  // 对话区与侧栏的底色：深色 #191919 / #1F1F1F，纯黑 #000000 / #181817。
+  const page = black ? '#000000' : dark ? '#191919' : '#ffffff'
+  const side = black ? '#181817' : dark ? '#1F1F1F' : '#f5f4f1'
   const line = dark ? '#2e2e2c' : '#e6e3dd'
   const text = dark ? '#5c5b57' : '#c9c5bd'
   return (
@@ -393,7 +399,7 @@ function ThemePreview({ dark, accent }: { dark: boolean; accent: string }) {
 function AccentPicker() {
   const accent = useUIStore(s => s.accent)
   const setAccent = useUIStore(s => s.setAccent)
-  const dark = useUIStore(s => s.theme === 'dark')
+  const dark = useUIStore(s => isDarkTheme(s.theme))
   const custom = accent !== MONO_ACCENT && !ACCENT_PRESETS.some(preset => preset.value === accent)
   return (
     <div className="flex flex-wrap items-center gap-2 px-4 py-3" role="radiogroup" aria-label="主题色" data-testid="accent-picker">
@@ -439,20 +445,21 @@ export function StarAppearanceSection() {
   const setMascotEnabled = useStarStore(s => s.setMascotEnabled)
   const brand = useStarBrand()
   const accent = useUIStore(s => s.accent)
-  const isDark = theme === 'dark'
-  const cards: { value: ThemeMode; label: string; dark: boolean }[] = [
+  const applied = normalizeThemeMode(theme)
+  const cards: { value: ThemeMode; label: string; dark: boolean; black?: boolean }[] = [
     { value: 'white', label: '浅色', dark: false },
     { value: 'dark', label: '深色', dark: true },
+    { value: 'black', label: '纯黑', dark: true, black: true },
   ]
   return (
     <div>
-      <SettingsPageHeader title="外观" description="默认黑白配色；深浅色和主题色点选立即生效。" />
-      <div className="mt-4 grid max-w-[440px] grid-cols-2 gap-4">
+      <SettingsPageHeader title="外观" description="默认深色（左侧栏 #1F1F1F、对话区 #191919）；配色和主题色点选立即生效。" />
+      <div className="mt-4 grid max-w-[600px] grid-cols-3 gap-4">
         {cards.map(card => {
-          const active = !follow && (card.dark ? isDark : !isDark)
+          const active = !follow && applied === card.value
           return (
             <button key={card.value} type="button" onClick={() => void setTheme(card.value)} className="text-left">
-              <span className={`block overflow-hidden rounded-[var(--radius-lg)] border-2 ${active ? 'border-[var(--color-brand)]' : 'border-[var(--color-border)] hover:border-[var(--color-border-strong)]'}`}><span className="block aspect-[5/3]"><ThemePreview dark={card.dark} accent={accent} /></span></span>
+              <span className={`block overflow-hidden rounded-[var(--radius-lg)] border-2 ${active ? 'border-[var(--color-brand)]' : 'border-[var(--color-border)] hover:border-[var(--color-border-strong)]'}`}><span className="block aspect-[5/3]"><ThemePreview dark={card.dark} black={card.black} accent={accent} /></span></span>
               <span className="mt-2 flex items-center gap-1.5 text-[13px] text-[var(--color-text-primary)]">{active ? <Check size={14} className="text-[var(--color-brand)]" aria-hidden="true" /> : null}{card.label}</span>
             </button>
           )
@@ -460,7 +467,7 @@ export function StarAppearanceSection() {
       </div>
       <SettingsSection title="跟随系统">
         <SettingsGroup>
-          <SettingsSwitchRow title="跟随系统深浅色" description="开启后随系统自动切换；点选上面的浅色或深色会关闭跟随" checked={follow} onChange={setFollow} />
+          <SettingsSwitchRow title="跟随系统深浅色" description="开启后随系统在浅色与深色之间切换；点选上面的配色会关闭跟随" checked={follow} onChange={setFollow} />
         </SettingsGroup>
       </SettingsSection>
       <SettingsSection title="主题色">

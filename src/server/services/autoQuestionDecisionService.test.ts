@@ -38,7 +38,7 @@ describe('autoQuestionDecisionService', () => {
     originalFetch = globalThis.fetch
     configDir = await fs.mkdtemp(path.join(os.tmpdir(), 'auto-question-test-'))
     process.env.CLAUDE_CONFIG_DIR = configDir
-    await fs.mkdir(path.join(configDir, 'cc-haha', 'traces'), { recursive: true })
+    await fs.mkdir(path.join(configDir, 'star-agent', 'traces'), { recursive: true })
   })
 
   afterEach(async () => {

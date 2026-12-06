@@ -468,6 +468,35 @@ describe('WorkspaceSurface', () => {
     expect(screen.queryByTestId('workspace-hide-bottom')).not.toBeInTheDocument()
   })
 
+  // 面板窄时标签条挤在标题栏里只剩一个图标；这时放回面板内部，几个标签都完整显示。
+  it('keeps side tabs inside a narrow panel instead of squeezing them into the window header', () => {
+    type Entries = Array<{ contentRect: { width: number } }>
+    const observers: Array<(entries: Entries) => void> = []
+    const resize = (entries: Entries) => observers.forEach((callback) => callback(entries))
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: (entries: Entries) => void) { observers.push(callback) }
+      observe() {}
+      disconnect() {}
+      unobserve() {}
+    })
+    const terminalId = useWorkspaceStore.getState().openTarget(SESSION, { kind: 'terminal', cwd: '/repo', dock: 'side' })!
+    const browserId = useWorkspaceStore.getState().openTarget(SESSION, { kind: 'browser', url: 'https://example.test' })!
+    render(<WorkspaceHeaderProvider>
+      <TabBar />
+      <WorkspaceSurface sessionId={SESSION} dock="side" cwd="/repo" />
+    </WorkspaceHeaderProvider>)
+    expect(within(screen.getByTestId('workspace-window-header')).getByTestId('workspace-tab-strip-side')).toBeInTheDocument()
+
+    act(() => resize([{ contentRect: { width: 430 } }]))
+    const surface = screen.getByTestId('workspace-surface-side')
+    expect(within(screen.getByTestId('workspace-window-header')).queryByTestId('workspace-tab-strip-side')).toBeNull()
+    expect(within(surface).getByTestId(`workspace-tab-wrap-${terminalId}`)).toBeInTheDocument()
+    expect(within(surface).getByTestId(`workspace-tab-wrap-${browserId}`)).toBeInTheDocument()
+
+    act(() => resize([{ contentRect: { width: 720 } }]))
+    expect(within(screen.getByTestId('workspace-window-header')).getByTestId('workspace-tab-strip-side')).toBeInTheDocument()
+  })
+
   it('places side tabs in the real window header and keeps bottom tabs beside their content', async () => {
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} })
     const sideId = useWorkspaceStore.getState().openTarget(SESSION, { kind: 'terminal', cwd: '/repo', dock: 'side' })!

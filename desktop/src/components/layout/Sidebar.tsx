@@ -1,15 +1,14 @@
 import { SessionScheduleMark } from '@/components/tasks/SessionScheduleMark'
 import { forwardRef, useEffect, useLayoutEffect, useState, useCallback, useMemo, useRef } from 'react'
-import { Bell, Check, ChevronRight, Clock, Ellipsis, Folder, FolderOpen, FolderPlus, GitBranch, ListChecks, PanelLeft, Pin, PinOff, RefreshCw, RotateCcw, Search, SquarePen, X } from 'lucide-react'
+import { Bell, Check, ChevronDown, ChevronRight, Clock, Ellipsis, Folder, FolderOpen, FolderPlus, GitBranch, ListChecks, ListFilter, Pin, PinOff, RefreshCw, Plus, RotateCcw, SquarePen, X } from 'lucide-react'
 import { StarAccountDock, StarCheckinBanner, useStarCheckinBannerVisible } from '../star/StarAccountDock'
-import { StarModeSwitch } from '../star/StarModeSwitch'
 import { StarSidebarNav } from '../star/StarSidebarNav'
 import { releaseWorkspaceSession } from '../../lib/workspace/releaseSession'
 import { useSessionStore } from '../../stores/sessionStore'
 import { useUIStore } from '../../stores/uiStore'
+import { useSidebarTaskMarksStore } from '../../stores/sidebarTaskMarksStore'
 import { useTranslation, type TranslationKey } from '../../i18n'
-import { useStarBrand } from '../../stores/starBrandStore'
-import { BrandSeal } from '@/components/composite/BrandSeal'
+import { SidebarTitleBar } from './SidebarTitleBar'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -135,7 +134,6 @@ export function Sidebar({
 }: SidebarProps) {
   const t = useTranslation()
   // The wordmark is the product name the STAR console sets (its 网站名称).
-  const brand = useStarBrand()
   const sessions = useSessionStore((s) => s.sessions)
   const projectHistory = useSessionStore((s) => s.projectHistory)
   const projectSessionTotals = useSessionStore((s) => s.projectSessionTotals)
@@ -157,7 +155,6 @@ export function Sidebar({
   const sidebarOpen = useUIStore((s) => s.sidebarOpen)
   const toggleSidebar = useUIStore((s) => s.toggleSidebar)
   const activeModal = useUIStore((s) => s.activeModal)
-  const openModal = useUIStore((s) => s.openModal)
   const closeModal = useUIStore((s) => s.closeModal)
   const activeTabId = useTabStore((s) => s.activeTabId)
   const tabs = useTabStore((s) => s.tabs)
@@ -337,6 +334,13 @@ export function Sidebar({
     const timer = window.setInterval(() => setClockMinute(Date.now()), 60_000)
     return () => window.clearInterval(timer)
   }, [])
+  const pinnedTaskIds = useSidebarTaskMarksStore((s) => s.pinned)
+  const unreadTaskIds = useSidebarTaskMarksStore((s) => s.unread)
+  const collapsedTaskGroups = useSidebarTaskMarksStore((s) => s.collapsedGroups)
+  // Opening a task reads it: an unread mark clears once its tab is the active one.
+  useEffect(() => {
+    if (activeTabId) useSidebarTaskMarksStore.getState().setUnread(activeTabId, false)
+  }, [activeTabId])
   const taskGroups = useMemo(() => {
     if (!isTaskView) return []
     // 隐藏的项目在任务视图里也要隐藏，否则两个视图对「有哪些会话」说法不一致。
@@ -345,8 +349,8 @@ export function Sidebar({
       : filteredSessions.filter((session) => !hiddenProjectKeys.has(getSessionProjectKey(session)))
     // `clockMinute` only schedules the regrouping; the buckets read the clock now.
     void clockMinute
-    return buildSidebarTaskGroups(visibleSessions, runningSessionIds, Date.now())
-  }, [clockMinute, filteredSessions, hiddenProjectKeys, isTaskView, runningSessionIds])
+    return buildSidebarTaskGroups(visibleSessions, runningSessionIds, Date.now(), pinnedTaskIds)
+  }, [clockMinute, filteredSessions, hiddenProjectKeys, isTaskView, pinnedTaskIds, runningSessionIds])
   const workspaceLabelFor = useCallback(
     (session: SessionListItem) => getSessionWorkspaceLabel(session, resolveProjectDisplayName),
     // 改过的项目名要跟着变；与 projectGroups 同一个 revision 依赖。
@@ -1006,73 +1010,10 @@ export function Sidebar({
         data-desktop-drag-region
         className={`px-2 pb-2 ${isDesktopRuntime && !isWindows ? 'pt-[44px]' : 'pt-3'}`}
       >
-        <div className={`flex ${expanded ? 'items-center justify-between gap-2' : 'flex-col items-center gap-2'}`}>
-          {/* The mark only stands in for the wordmark on the rail. Expanded,
-              the name says it better and the icon beside it is just clutter;
-              collapsed, the copy is width-clamped to zero and the header would
-              otherwise be empty. The rotating glass star at 32px: the star is
-              thin, so it needs more room than the old 24px tile to read;
-              `-my-0.5` keeps the row at the buttons' 28px. */}
-          {/* Expanded, `pl-2` lands the wordmark on the same 16px line as the
-              nav icons, the search glyph and the settings gear below it.
-              Collapsed, the mark is centered on the rail instead. */}
-          <div className={`flex min-w-0 items-center ${expanded ? 'gap-1.5 pl-1.5' : 'justify-center'}`}>
-            <BrandSeal size="md" animated className="-my-0.5" />
-            <span
-              data-testid="sidebar-brand-name"
-              className={`sidebar-copy ${expanded ? 'sidebar-copy--visible' : 'sidebar-copy--hidden'} min-w-0 text-ellipsis text-[15px] font-semibold leading-5 text-[var(--color-text-primary)]`}
-            >
-              {brand.name}
-            </span>
-          </div>
-          <div className={`flex items-center ${expanded ? 'gap-0.5' : 'flex-col gap-2'}`}>
-            {/* Search lives in the top bar (TRAE), not as a box in the list. */}
-            <IconButton
-              icon={<Search size={16} strokeWidth={ICON_STROKE} aria-hidden="true" />}
-              label={`${t('search.global.trigger')} (${MOD_KEY}K)`}
-              onClick={() => openModal('globalSearch')}
-              size="sm"
-              tone="muted"
-              surface="sidebar"
-              tabIndex={expanded ? undefined : -1}
-              data-testid="sidebar-search-button"
-            />
-            {/* 折叠态下整个会话列表都不渲染，露一个切不动视图的铃铛只会让人点空。
-                跟 GitHub 链接同一套处理：宽度夹到零、退出 tab 顺序，并且 `aria-hidden`
-                ——`sidebar-copy--hidden` 只是 `max-width:0; opacity:0`，元素仍留在
-                无障碍树里，少了这一条读屏还会念出一个按不动的按钮。 */}
-            <span
-              className={`sidebar-copy ${expanded ? 'sidebar-copy--visible' : 'sidebar-copy--hidden'} inline-flex`}
-              aria-hidden={!expanded}
-            >
-              <IconButton
-                icon={<Bell size={16} strokeWidth={ICON_STROKE} aria-hidden="true" />}
-                label={t('sidebar.taskView')}
-                onClick={toggleTaskView}
-                size="sm"
-                tone="muted"
-                pressed={isTaskView}
-                surface="sidebar"
-                tabIndex={expanded ? undefined : -1}
-                data-testid="sidebar-task-view-toggle"
-              />
-            </span>
-            <button
-              type="button"
-              onClick={toggleSidebar}
-              data-testid={expanded ? 'sidebar-collapse-button' : 'sidebar-expand-button'}
-              className={`sidebar-toggle-button ${expanded ? 'sidebar-toggle-button--open h-7 w-7' : 'sidebar-toggle-button--collapsed h-8 w-8'} flex items-center justify-center rounded-[var(--radius-sm)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-border-focus)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-surface-sidebar)]`}
-              aria-label={expanded ? t('sidebar.collapse') : t('sidebar.expand')}
-              title={expanded ? t('sidebar.collapse') : t('sidebar.expand')}
-            >
-              {/* Panel glyph, the same one the tab bar shows to reopen the sidebar. */}
-              <PanelLeft size={16} strokeWidth={ICON_STROKE} aria-hidden="true" />
-            </button>
-          </div>
-        </div>
+        {/* Claude-desktop title row (2026-12): menu, sidebar toggle, back / forward, Work / Code. */}
+        <SidebarTitleBar expanded={expanded} onToggleSidebar={toggleSidebar} />
       </div>
 
-      <StarModeSwitch collapsed={!expanded} />
       <StarSidebarNav
         Item={NavItem}
         collapsed={!expanded}
@@ -1137,7 +1078,7 @@ export function Sidebar({
               ref={sessionScrollAreaRef}
               onScroll={(event) => notifyProjectHistoryAtSidebarBottom(event.currentTarget)}
               data-testid="sidebar-session-scroll-area"
-              className="sidebar-scroll-area group/sidebar-list min-h-0 flex-1 overflow-y-auto px-2 pb-20 pt-2"
+              className="sidebar-scroll-area group/sidebar-list min-h-0 flex-1 overflow-y-auto px-2 pb-20 pt-1"
               style={checkinBannerShown ? { paddingBottom: 128 } : undefined}
             >
               {/* Refresh and batch-manage used to sit beside the search box as
@@ -1173,6 +1114,9 @@ export function Sidebar({
               {isTaskView ? (
                 <SidebarTaskList
                   groups={taskGroups}
+                  unreadSessionIds={unreadTaskIds}
+                  collapsedGroupIds={collapsedTaskGroups}
+                  onToggleGroup={(groupId) => useSidebarTaskMarksStore.getState().toggleGroupCollapsed(groupId)}
                   activeTabId={activeTabId}
                   runningSessionIds={runningSessionIds}
                   attentionSessionIds={attentionSessionIds}
@@ -1231,38 +1175,34 @@ export function Sidebar({
                         onDragStart={(event) => handleProjectDragStart(event, project.key)}
                         onDragEnd={clearProjectDragState}
                         onClick={() => toggleProjectCollapsed(project.key)}
+                        onContextMenu={(event) => {
+                          // 右键项目名与悬停的筛选图标打开同一个项目菜单。
+                          event.preventDefault()
+                          if (isBatchMode) return
+                          setContextMenu(null)
+                          setProjectContextMenu({ key: project.key, x: event.clientX, y: event.clientY })
+                        }}
                         data-state={projectCollapsed ? 'closed' : 'open'}
                         className={`flex min-w-0 flex-1 cursor-grab items-center gap-2 rounded-[var(--radius-sm)] px-2 text-left transition-colors active:cursor-grabbing hover:bg-[var(--color-sidebar-item-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-border-focus)] h-7`}
                         aria-expanded={!projectCollapsed}
                         aria-label={t(projectCollapsed ? 'sidebar.expandProject' : 'sidebar.collapseProject', { project: project.title })}
                         title={project.subtitle || project.title}
                       >
-                        {/* Open and closed differ by glyph, not by ink: every
-                            project header reads at the same weight. */}
+                        {/* Claude-desktop style (2026-12): a quiet project name with a fold
+                            chevron, no folder glyph and no count. */}
+                        <span className="min-w-0 truncate text-[12px] font-medium text-[var(--color-text-tertiary)]">
+                          {project.title}
+                        </span>
                         <span
                           data-testid={`sidebar-project-icon-${domSafeProjectKey(project.key)}`}
                           data-icon-state={projectCollapsed ? 'closed' : 'open'}
                           className="flex h-4 w-4 flex-shrink-0 items-center justify-center text-[var(--color-text-tertiary)]"
                         >
-                          {projectCollapsed ? (
-                            <Folder size={16} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                          ) : (
-                            <FolderOpen size={16} strokeWidth={ICON_STROKE} aria-hidden="true" />
-                          )}
+                          <ChevronDown size={13} strokeWidth={ICON_STROKE} aria-hidden="true" className={projectCollapsed ? '-rotate-90' : ''} />
                         </span>
-                        <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-[var(--color-text-secondary)]">
-                          {project.title}
-                        </span>
+                        <span className="min-w-0 flex-1" />
                         {isProjectPinned && (
                           <Pin size={12} strokeWidth={2} className="flex-shrink-0 text-[var(--color-text-tertiary)]" aria-hidden="true" />
-                        )}
-                        {!isBatchMode && (
-                          <span
-                            data-testid={`sidebar-project-count-${domSafeProjectKey(project.key)}`}
-                            className="flex-shrink-0 text-[11px] font-medium tabular-nums text-[var(--color-text-tertiary)] group-hover/project:hidden group-focus-within/project:hidden"
-                          >
-                            {projectSessionTotal ?? project.sessions.length}
-                          </span>
                         )}
                       </button>
                       <div className="flex flex-shrink-0 items-center gap-1">
@@ -1288,7 +1228,7 @@ export function Sidebar({
                           // focusable), so the title keeps the whole row.
                           <div className="flex items-center pointer-events-none max-w-0 gap-0.5 overflow-hidden opacity-0 transition-opacity duration-150 group-hover/project:pointer-events-auto group-hover/project:max-w-none group-hover/project:overflow-visible group-hover/project:opacity-100 group-focus-within/project:pointer-events-auto group-focus-within/project:max-w-none group-focus-within/project:overflow-visible group-focus-within/project:opacity-100">
                             <IconButton
-                              icon={<Ellipsis size={16} strokeWidth={ICON_STROKE} aria-hidden="true" />}
+                              icon={<ListFilter size={14} strokeWidth={ICON_STROKE} aria-hidden="true" />}
                               label={t('sidebar.projectActions', { project: project.title })}
                               onClick={(event) => {
                                 event.stopPropagation()
@@ -1300,7 +1240,7 @@ export function Sidebar({
                               surface="sidebar"
                             />
                             <IconButton
-                              icon={<SquarePen size={14} strokeWidth={ICON_STROKE} aria-hidden="true" />}
+                              icon={<Plus size={16} strokeWidth={ICON_STROKE} aria-hidden="true" />}
                               label={t('sidebar.newSessionInProject', { project: project.title })}
                               onClick={(event) => {
                                 event.stopPropagation()
@@ -1335,7 +1275,7 @@ export function Sidebar({
                             <div
                               key={session.id}
                               data-sidebar-session-id={session.id}
-                              className="relative mb-px last:mb-0"
+                              className="group/session-row relative mb-px last:mb-0"
                             >
                               {renamingId === session.id ? (
                                 <input
@@ -1348,17 +1288,16 @@ export function Sidebar({
                                     if (e.key === 'Enter') handleFinishRename()
                                     if (e.key === 'Escape') cancelRename()
                                   }}
-                                  className={`w-full rounded-[var(--radius-sm)] border border-[var(--color-border-focus)] bg-[var(--color-surface)] pl-[31px] pr-2 text-[13px] text-[var(--color-text-primary)] outline-none h-[30px]`}
+                                  className={`w-full rounded-[var(--radius-sm)] border border-[var(--color-border-focus)] bg-[var(--color-surface)] px-2 text-[14px] text-[var(--color-text-primary)] outline-none h-8`}
                                 />
                               ) : (
                                 <button
                                   onClick={(event) => handleSessionRowClick(event, session)}
                                   onContextMenu={(e) => handleContextMenu(e, session.id)}
-                                  // `pl-8` puts the title on the project name's
-                                  // line (8px inset + 16px folder + 8px gap), while
-                                  // the row's own fill still spans the full width.
+                                  // 与 Claude 桌面端一致：标题与项目名左对齐、不缩进；
+                                  // 悬停时右侧让出位置给「···」。
                                   className={`
-                                    group/session flex w-full items-center rounded-[var(--radius-sm)] pl-8 pr-2 h-[30px] text-left text-[13px] transition-[background,color,box-shadow] duration-150
+                                    group/session flex w-full items-center rounded-[var(--radius-sm)] pl-2 pr-2 h-8 text-left text-[14px] font-medium transition-[background,color,box-shadow] duration-150 group-hover/session-row:pr-8 group-focus-within/session-row:pr-8
                                     focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-border-focus)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--color-surface-sidebar)]
                                     ${selectedSessionIds.has(session.id)
                                       ? `sidebar-session-row--selected ${SIDEBAR_ROW_RAISED} font-medium`
@@ -1366,7 +1305,7 @@ export function Sidebar({
                                       // The open session is a white card lifted off the
                                       // sidebar ground: page fill, hairline, raised step.
                                       ? `sidebar-session-row--active ${SIDEBAR_ROW_RAISED} font-medium`
-                                      : 'sidebar-session-row--idle text-[var(--color-text-secondary)] hover:bg-[var(--color-sidebar-item-hover)] hover:text-[var(--color-text-primary)]'
+                                      : 'sidebar-session-row--idle text-[var(--color-text-primary)] hover:bg-[var(--color-sidebar-item-hover)]'
                                     }
                                   `}
                                   aria-pressed={isBatchMode ? selectedSessionIds.has(session.id) : undefined}
@@ -1403,11 +1342,28 @@ export function Sidebar({
                                       isRunning={runningSessionIds.has(session.id)}
                                       needsAttention={attentionSessionIds.has(session.id)}
                                       isWorktree={isWorktreeSession(session)}
+                                      isUnread={unreadTaskIds.has(session.id) && session.id !== activeTabId}
                                       modifiedAt={session.modifiedAt}
                                       t={t}
                                     />
                                   </span>
                                 </button>
+                              )}
+                              {renamingId !== session.id && !isBatchMode && (
+                                // 悬停才出现的「···」，打开与右键相同的会话菜单。
+                                <IconButton
+                                  icon={<Ellipsis size={16} strokeWidth={ICON_STROKE} aria-hidden="true" />}
+                                  label={t('sidebar.sessionActions')}
+                                  onClick={(event) => {
+                                    event.stopPropagation()
+                                    setProjectContextMenu(null)
+                                    setContextMenu({ id: session.id, x: event.clientX, y: event.clientY })
+                                  }}
+                                  size="sm"
+                                  tone="muted"
+                                  surface="sidebar"
+                                  className="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 transition-opacity group-hover/session-row:opacity-100 focus-visible:opacity-100"
+                                />
                               )}
                             </div>
                           ))}
@@ -1417,7 +1373,7 @@ export function Sidebar({
                             <button
                               type="button"
                               onClick={() => toggleProjectSessionExpansion(project.key)}
-                              className={`inline-flex items-center justify-start rounded-[var(--radius-sm)] pl-8 pr-2 text-[12px] text-[var(--color-text-tertiary)] transition-colors hover:text-[var(--color-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-border-focus)] h-7`}
+                              className={`inline-flex items-center justify-start rounded-[var(--radius-sm)] pl-2 pr-2 text-[12px] text-[var(--color-text-tertiary)] transition-colors hover:text-[var(--color-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-border-focus)] h-7`}
                               aria-expanded={sessionsExpanded}
                             >
                               {sessionsExpanded
@@ -1450,6 +1406,19 @@ export function Sidebar({
           <div className={`flex items-center ${expanded ? 'gap-1' : 'justify-center'}`}>
             {/* STAR account (avatar, name, plan, menu) with the settings button. */}
             <StarAccountDock collapsed={!expanded} version={appVersion} />
+            {/* Task-view toggle (the bell) sits with the account at the foot (2026-12). */}
+            {expanded ? (
+              <IconButton
+                icon={<Bell size={16} strokeWidth={ICON_STROKE} aria-hidden="true" />}
+                label={t('sidebar.taskView')}
+                onClick={toggleTaskView}
+                size="sm"
+                tone="muted"
+                pressed={isTaskView}
+                surface="sidebar"
+                data-testid="sidebar-task-view-toggle"
+              />
+            ) : null}
           </div>
         </div>
       )}
@@ -1470,6 +1439,24 @@ export function Sidebar({
             className="flex h-8 w-full items-center rounded-[var(--radius-sm)] px-2.5 text-left text-[13px] text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-surface-hover)]"
           >
             {t('common.rename')}
+          </button>
+          <button
+            onClick={() => {
+              useSidebarTaskMarksStore.getState().togglePinned(contextMenu.id)
+              setContextMenu(null)
+            }}
+            className="flex h-8 w-full items-center rounded-[var(--radius-sm)] px-2.5 text-left text-[13px] text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-surface-hover)]"
+          >
+            {t(pinnedTaskIds.has(contextMenu.id) ? 'sidebar.unpinTask' : 'sidebar.pinTask')}
+          </button>
+          <button
+            onClick={() => {
+              useSidebarTaskMarksStore.getState().setUnread(contextMenu.id, !unreadTaskIds.has(contextMenu.id))
+              setContextMenu(null)
+            }}
+            className="flex h-8 w-full items-center rounded-[var(--radius-sm)] px-2.5 text-left text-[13px] text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-surface-hover)]"
+          >
+            {t(unreadTaskIds.has(contextMenu.id) ? 'sidebar.markRead' : 'sidebar.markUnread')}
           </button>
           <button
             onClick={() => handleDelete(contextMenu.id)}
@@ -1712,11 +1699,11 @@ function ProjectHeaderActions({
   return (
     <div
       data-testid="sidebar-projects-header"
-      className="group/sidebar-projects flex h-7 items-center justify-between pl-2 pr-0.5"
+      className="group/sidebar-projects relative flex h-6 items-center justify-end pl-2 pr-0.5"
     >
-      <div className="text-[12px] font-semibold text-[var(--color-text-tertiary)]">
-        {title}
-      </div>
+      {/* 与 Claude 桌面端一致：列表上方不再显示「项目 / 任务」大标题（只留给读屏）。
+          这一行平时只是导航与列表之间的留白，悬停列表时才露出维护按钮。 */}
+      <h2 className="sr-only">{title}</h2>
       {/* Hover-revealed anywhere over the list, not only this row — and held
           open while batch mode is on, so the pressed toggle that ends it
           stays in sight. */}
@@ -2111,12 +2098,14 @@ function SessionRowMeta({
   isRunning,
   needsAttention,
   isWorktree,
+  isUnread = false,
   modifiedAt,
   t,
 }: {
   isRunning: boolean
   needsAttention: boolean
   isWorktree: boolean
+  isUnread?: boolean
   modifiedAt: string
   t: (key: TranslationKey, params?: Record<string, string | number>) => string
 }) {
@@ -2125,7 +2114,7 @@ function SessionRowMeta({
 
   return (
     <span
-      className="ml-auto flex h-5 flex-shrink-0 items-center justify-end gap-1 whitespace-nowrap text-[11px] font-normal tabular-nums text-[var(--color-text-tertiary)]"
+      className="ml-auto flex h-5 flex-shrink-0 items-center justify-end gap-1 whitespace-nowrap text-[11px] font-normal tabular-nums text-[var(--color-text-tertiary)] transition-opacity group-hover/session-row:opacity-0"
       title={updatedLabel}
     >
       {/* 等人比在跑更要紧：停在卡片上的会话按 chatState 也算「在跑」，但转圈会
@@ -2159,7 +2148,18 @@ function SessionRowMeta({
               <span className="sr-only">{t('sidebar.worktree')}</span>
             </span>
           )}
-          <span className="flex-shrink-0">{relativeTime}</span>
+          {isUnread && !isRunning && (
+            <span
+              data-testid="sidebar-task-unread"
+              className="inline-flex h-4 w-4 flex-shrink-0 items-center justify-center"
+              aria-label={t('sidebar.unreadMark')}
+              title={t('sidebar.unreadMark')}
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-text-tertiary)]" />
+            </span>
+          )}
+          {/* 与 Claude 桌面端一致：行内不再显示相对时间，悬停 title 与读屏仍能读到。 */}
+          <span className="sr-only">{relativeTime}</span>
         </>
       )}
     </span>
@@ -2190,18 +2190,17 @@ function NavItem({
       aria-label={label}
       title={collapsed ? label : undefined}
       className={`
-        sidebar-nav-item group/nav flex items-center text-[13px] transition-colors duration-150
+        sidebar-nav-item group/nav flex items-center text-[14px] font-medium transition-colors duration-150
         focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-border-focus)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-surface-sidebar)]
-        ${collapsed ? 'h-9 w-9 justify-center rounded-[var(--radius-md)] px-0 py-0' : `w-full min-w-0 gap-2.5 rounded-[var(--radius-sm)] px-2 h-[30px]`}
+        ${collapsed ? 'h-9 w-9 justify-center rounded-[var(--radius-md)] px-0 py-0' : `w-full min-w-0 gap-2.5 rounded-[var(--radius-sm)] px-2 h-8`}
         ${active
-          ? `${SIDEBAR_ROW_RAISED} font-medium`
-          : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-sidebar-item-hover)] hover:text-[var(--color-text-primary)]'
+          ? SIDEBAR_ROW_RAISED
+          : 'text-[var(--color-text-primary)] hover:bg-[var(--color-sidebar-item-hover)]'
         }
       `}
     >
-      {/* Selected nav gets the brand on its glyph — the one place the
-          sidebar uses terracotta as a selection mark. */}
-      <span className={`sidebar-nav-icon flex h-4 w-4 flex-shrink-0 items-center justify-center ${active ? 'text-[var(--color-brand)]' : 'text-[var(--color-text-tertiary)]'}`}>
+      {/* 与 Claude 桌面端一致：图标和文字同为亮白，选中只靠行底色区分。 */}
+      <span className="sidebar-nav-icon flex h-4 w-4 flex-shrink-0 items-center justify-center text-[var(--color-text-primary)]">
         {icon}
       </span>
       <span className={`sidebar-copy min-w-0 flex-1 text-left ${collapsed ? 'sidebar-copy--hidden' : 'sidebar-copy--visible'}`}>

@@ -8,6 +8,7 @@ const PAGES: Record<StarPageId, LazyExoticComponent<ComponentType>> = {
   plugins: lazy(() => import('../ExtensionMarket').then(m => ({ default: m.ExtensionMarket }))),
   ppt: lazy(() => import('./pages/PptPage').then(m => ({ default: m.PptPage }))),
   '3d': lazy(() => import('./pages/Make3DPage').then(m => ({ default: m.Make3DPage }))),
+  // openStarPage sends 日历 to the 定时任务 tab's 日历 view; this only covers a stray page tab.
   calendar: lazy(() => import('./calendar/CalendarPage').then(m => ({ default: m.CalendarPage }))),
   inspiration: lazy(() => import('./pages/CommunityPages').then(m => ({ default: m.InspirationPage }))),
   kb: lazy(() => import('./pages/CommunityPages').then(m => ({ default: m.KnowledgePage }))),

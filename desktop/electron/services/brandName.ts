@@ -1,3 +1,4 @@
+import { resolveAppDataDir } from '../../../src/utils/appDataDir'
 import { readFileSync, unwatchFile, watchFile } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
@@ -16,10 +17,10 @@ import {
  * the OS identity: executable, shortcuts, AppUserModelId, relaunch name.
  */
 
-/** `<CLAUDE_CONFIG_DIR or ~/.claude>/cc-haha/star/brand.json`, next to the STAR session. */
+/** `<CLAUDE_CONFIG_DIR or ~/.claude>/star-agent/star/brand.json`, next to the STAR session. */
 export function brandNameFile(env: NodeJS.ProcessEnv = process.env, homeDir: string = homedir()): string {
   const configDir = env.CLAUDE_CONFIG_DIR?.trim() || path.join(homeDir, '.claude')
-  return path.join(configDir, 'cc-haha', 'star', 'brand.json')
+  return path.join(resolveAppDataDir(configDir), 'star', 'brand.json')
 }
 
 /** The cached name, normalized; STAR when the file is missing or unreadable. */

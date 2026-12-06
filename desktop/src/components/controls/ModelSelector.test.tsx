@@ -1111,16 +1111,18 @@ describe('ModelSelector', () => {
     expect(useSessionRuntimeStore.getState().selections['session-openai']).toEqual({
       providerId: OPENAI_OFFICIAL_PROVIDER_ID,
       modelId: 'gpt-5.5',
-      effortLevel: 'medium',
+      // The stored `max` is not offered: the nearest offered level, not the default.
+      effortLevel: 'xhigh',
     })
     expect(setSessionRuntime).toHaveBeenCalledWith('session-openai', {
       providerId: OPENAI_OFFICIAL_PROVIDER_ID,
       modelId: 'gpt-5.5',
-      effortLevel: 'medium',
+      // The stored `max` is not offered: the nearest offered level, not the default.
+      effortLevel: 'xhigh',
     })
   })
 
-  it('uses each ChatGPT model reasoning catalog and resets unsupported effort to its default', async () => {
+  it('uses each ChatGPT model reasoning catalog and moves unsupported effort to the nearest offered level', async () => {
     const openAIModels: ModelInfo[] = [
       {
         id: 'gpt-5.6-sol',
@@ -1181,19 +1183,19 @@ describe('ModelSelector', () => {
     expect(useSessionRuntimeStore.getState().selections['session-openai-effort']).toEqual({
       providerId: OPENAI_OFFICIAL_PROVIDER_ID,
       modelId: 'gpt-5.5',
-      effortLevel: 'medium',
+      effortLevel: 'xhigh',
     })
 
-    expect(screen.getByRole('button', { name: 'Effort: Medium' })).toBeInTheDocument()
-    await clickByRole('Effort: Medium')
+    expect(screen.getByRole('button', { name: 'Effort: X-High' })).toBeInTheDocument()
+    await clickByRole('Effort: X-High')
     expect(screen.getByRole('slider', { name: 'Effort' })).toHaveAttribute('aria-valuemax', '3')
-    fireEvent.keyDown(screen.getByRole('slider', { name: 'Effort' }), { key: 'End' })
-    expect(screen.getByRole('slider', { name: 'Effort' })).toHaveAttribute('aria-valuetext', 'X-High')
+    fireEvent.keyDown(screen.getByRole('slider', { name: 'Effort' }), { key: 'Home' })
+    expect(screen.getByRole('slider', { name: 'Effort' })).toHaveAttribute('aria-valuetext', 'Low')
 
     expect(useSessionRuntimeStore.getState().selections['session-openai-effort']).toEqual({
       providerId: OPENAI_OFFICIAL_PROVIDER_ID,
       modelId: 'gpt-5.5',
-      effortLevel: 'xhigh',
+      effortLevel: 'low',
     })
   })
 
@@ -1897,5 +1899,135 @@ describe('ModelSelector under the star-only policy', () => {
     expect(openTab).not.toHaveBeenCalledWith(SETTINGS_TAB_ID, expect.anything(), 'settings')
     expect(screen.queryByTestId('model-selector-dropdown')).not.toBeInTheDocument()
     openTab.mockRestore()
+  })
+
+  const starCatalog = {
+    fetchedAt: 0,
+    brands: [
+      { id: 'mimo', name: 'MiMo' },
+      { id: 'grok', name: 'Grok' },
+      { id: 'openai', name: 'ChatGPT' },
+    ],
+    chat: [
+      { id: 'mimo-v2.6-flash', name: 'mimo-v2.6-flash', brandId: 'mimo', brandName: 'MiMo' },
+      { id: 'grok-4.5', name: 'grok-4.5', brandId: 'grok', brandName: 'Grok' },
+      { id: 'gpt-5.5', name: 'gpt-5.5', brandId: 'openai', brandName: 'ChatGPT' },
+      ...Array.from({ length: 10 }, (_, index) => ({ id: `gpt-x-${index}`, name: `gpt-x-${index}`, brandId: 'openai', brandName: 'ChatGPT' })),
+    ],
+    image: [],
+    video: [],
+    videoLimits: { maxReferenceImages: 0, maxReferenceVideos: 0, mediaTypes: [] },
+  }
+
+  function setUpStar(modelId: string, effortLevel?: 'low' | 'medium' | 'high' | 'xhigh' | 'max') {
+    useSettingsStore.setState({ locale: 'en', effortLevel: 'medium' })
+    useProviderStore.setState({ activeId: 'star', hasLoadedProviders: true, isLoading: false, providers: [starProvider] })
+    useStarStore.setState({ catalog: starCatalog })
+    useSessionRuntimeStore.getState().setSelection('session-star', {
+      providerId: 'star',
+      modelId,
+      ...(effortLevel ? { effortLevel } : {}),
+    })
+  }
+
+  // Regression: the STAR catalog carries no reasoning metadata, and every
+  // unknown id fell through to the generic five-level profile, so MiMo offered
+  // 低/中/高/极高/最大 although nothing declares any level for it.
+  it('hides the effort control for a STAR model no capability source describes', () => {
+    setUpStar('mimo-v2.6-flash', 'low')
+    renderStarOnly(<ModelSelector runtimeKey="session-star" />)
+
+    expect(screen.getByRole('button', { name: /mimo-v2\.6-flash/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Effort:/ })).not.toBeInTheDocument()
+  })
+
+  it('offers only the levels the STAR model supports and moves a stored level to the nearest one', async () => {
+    // grok-4.5 declares low / medium / high in the shipped Grok catalog.
+    setUpStar('grok-4.5', 'max')
+    renderStarOnly(<ModelSelector runtimeKey="session-star" />)
+
+    expect(screen.getByRole('button', { name: 'Effort: High' })).toBeInTheDocument()
+    await clickByRole('Effort: High')
+    const stops = screen.getAllByTestId('reasoning-effort-stop')
+    // 每档第一个子元素是档位名；模型的默认档另带「推荐」标记。
+    expect(stops.map(stop => stop.firstElementChild?.textContent)).toEqual(['Low', 'Medium', 'High'])
+    expect(screen.getByTestId('reasoning-effort-recommended').closest('[data-testid="reasoning-effort-stop"]')?.firstElementChild).toHaveTextContent('High')
+  })
+
+  it('moves the stored level to the nearest supported one when another STAR model is picked', async () => {
+    setUpStar('gpt-5.5', 'max')
+    renderStarOnly(<ModelSelector runtimeKey="session-star" />)
+
+    // gpt-5.5 tops out at xhigh in the ChatGPT catalog.
+    expect(screen.getByRole('button', { name: 'Effort: X-High' })).toBeInTheDocument()
+    await clickByRole(/gpt-5\.5/)
+    const panel = screen.getByTestId('star-model-panel')
+    await act(async () => {
+      fireEvent.click(within(panel).getByRole('button', { name: /grok-4\.5/ }))
+      await Promise.resolve()
+    })
+    expect(useSessionRuntimeStore.getState().selections['session-star']).toEqual({
+      providerId: 'star',
+      modelId: 'grok-4.5',
+      effortLevel: 'high',
+    })
+  })
+
+  it.each([
+    ['grok-4.5', 'Grok', 'grok.svg'],
+    ['gpt-5.5', 'ChatGPT', 'openai.svg'],
+    ['mimo-v2.6-flash', 'MiMo', 'xiaomimimo.svg'],
+  ])('shows only the brand logo of %s on the composer chip, with the full name for screen readers', (modelId, brandName, file) => {
+    setUpStar(modelId)
+    renderStarOnly(<ModelSelector runtimeKey="session-star" />)
+
+    const chip = screen.getByRole('button', { name: `${modelId}, STAR` })
+    expect(chip).toHaveAttribute('title', `STAR · ${modelId}`)
+    // The written name is gone from the chip; the logo is the brand's.
+    expect(chip).not.toHaveTextContent(modelId)
+    const brand = within(chip).getByTestId('model-selector-brand')
+    expect(brand).toHaveAttribute('data-brand', brandName)
+    expect(brand.querySelector('[data-brand-logo]')?.getAttribute('data-brand-logo')).toContain(file)
+  })
+
+  it('falls back to a generic mark for a brand without a shipped logo', () => {
+    setUpStar('star-main')
+    renderStarOnly(<ModelSelector runtimeKey="session-star" />)
+
+    const chip = screen.getByRole('button', { name: 'star-main, STAR' })
+    expect(within(chip).getByTestId('model-selector-brand')).toHaveAttribute('data-brand', 'generic')
+    expect(chip.querySelector('[data-brand-logo]')).toBeNull()
+  })
+
+  it('keeps the written model name in field pickers outside the composer', () => {
+    setUpStar('grok-4.5')
+    renderStarOnly(<ModelSelector appearance="field" ariaLabel="Model" runtimeSelection={{ providerId: 'star', modelId: 'grok-4.5' }} onRuntimeSelectionChange={vi.fn()} />)
+
+    const field = screen.getByRole('button', { name: 'Model' })
+    expect(field).toHaveTextContent('grok-4.5')
+    expect(within(field).queryByTestId('model-selector-brand')).not.toBeInTheDocument()
+  })
+
+  // Regression: the panel was `flex-1`, so its 0% basis resolved against the
+  // popup's content and the taller column set the height: a brand with two
+  // models gave a short popup, one with eleven a tall one.
+  it('keeps the STAR popup body at one fixed height whichever brand is shown', async () => {
+    setUpStar('grok-4.5')
+    renderStarOnly(<ModelSelector runtimeKey="session-star" />)
+    await clickByRole(/grok-4\.5/)
+
+    const panel = screen.getByTestId('star-model-panel')
+    expect(panel.className).toContain('flex-none')
+    expect(panel.className).not.toMatch(/\bflex-1\b/)
+    const initial = panel.style.height
+    expect(initial).toMatch(/^\d+px$/)
+
+    fireEvent.click(within(panel).getByRole('button', { name: /^MiMo/ }))
+    expect(within(panel).getAllByRole('button', { name: /mimo-v2\.6-flash/ })).toHaveLength(1)
+    expect(screen.getByTestId('star-model-panel').style.height).toBe(initial)
+
+    fireEvent.click(within(panel).getByRole('button', { name: /^ChatGPT/ }))
+    expect(within(panel).getAllByRole('button', { name: /gpt-/ }).length).toBeGreaterThanOrEqual(11)
+    expect(screen.getByTestId('star-model-panel').style.height).toBe(initial)
   })
 })

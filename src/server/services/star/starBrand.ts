@@ -1,7 +1,7 @@
 /**
  * The product name from the STAR console (`branding.appName` of the public
  * `GET /api/desktop/config?platform=windows`), cached in
- * `<config>/cc-haha/star/brand.json` `{ "name", "updatedAt" }` for the desktop
+ * `<config>/star-agent/star/brand.json` `{ "name", "updatedAt" }` for the desktop
  * shell, the Electron host (tray, window title, notifications) and the agent.
  *
  * Asked again at most every 30 minutes (a failed request too); a failure keeps

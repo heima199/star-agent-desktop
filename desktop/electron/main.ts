@@ -1,19 +1,20 @@
+import { resolveAppDataDir } from '../../src/utils/appDataDir'
 import { PublicAccessManager } from './services/publicAccess'
 import type { DesktopPublicAccessConfiguration } from '../src/lib/desktopHost/types'
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, screen, session, systemPreferences, WebContentsView, webContents } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, Notification, screen, session, WebContentsView, webContents } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import path from 'node:path'
 import { ELECTRON_EVENT_CHANNELS, ELECTRON_INTERNAL_CHANNELS, ELECTRON_IPC_CHANNELS, type ElectronIpcChannel } from './ipc/channels'
 import {
   isElectronIpcChannel,
-  isElectronIpcChannelAllowedForPetWindow,
   validateElectronIpcPayload,
 } from './ipc/capabilities'
 import { ElectronServerRuntime } from './services/serverRuntime'
 import { DataMigration } from './services/dataMigration'
 import { areStorageWritesFrozen, setStorageWritesFrozen } from './services/storageMaintenance'
 import { resolveRelocatedAttachmentPath } from '../../src/utils/storageRelocations'
-import { appendHostDiagnostic, electronHostDiagnosticsFile, sanitizeHostDiagnostic } from './services/sidecarManager'
+import { appendHostDiagnostic, claudeConfigDir, electronHostDiagnosticsFile, sanitizeHostDiagnostic } from './services/sidecarManager'
+import { migrateAppDataFoldersAtStartup, migrateBrowserPartitionAtStartup } from './services/appDataMigration'
 import { openDialog, saveDialog } from './services/dialogs'
 import { openExternalUrl, openSystemPath, openSystemSettingsUrl } from './services/shell'
 import {
@@ -81,32 +82,16 @@ import {
   startupWindowBackground,
   type AppliedAppearance,
 } from './services/nativeAppearance'
-import { createRendererUrlMatcher, installMicrophonePermissions } from './services/microphonePermissions'
+import { installAppSessionPermissions } from './services/appSessionPermissions'
 import { resolveRendererEntry } from './services/rendererEntry'
 import { installRendererLifecycle } from './services/rendererLifecycle'
 import { writeWindowSmokeSnapshot } from './services/windowSmoke'
 import { loadAndRevealMainWindow } from './services/windowStartup'
 import {
-  PetWindowController,
-  readPetWindowPosition,
-  writePetWindowPosition,
-  type PetWindowDragPayload,
-} from './services/petWindow'
-import {
   readLocalePreference,
   writeLocalePreference,
 } from './services/localePreference'
 import { resolveSupportedLocale, type Locale } from '../src/i18n/locale'
-import {
-  createCustomPetCatalogLoader,
-  createCustomPetFromAtlas,
-  createCustomPetFromAtlasBytes,
-  createCustomPetFromImage,
-  ensureCustomPetsRoot,
-  getPetPackageErrorCode,
-  loadCustomPets,
-  readCustomPetSourceImage,
-} from './services/pets'
 import {
   installFullScreenKey,
   installWindowLifecycle,
@@ -133,7 +118,6 @@ let terminalService: ElectronTerminalService | null = null
 let previewService: ElectronPreviewService | null = null
 let workspaceBrowserService: ElectronWorkspaceBrowserService | null = null
 let workspaceBrowserSessionConfigured = false
-let petWindowController: PetWindowController | null = null
 let isQuitting = false
 let quitCleanupStarted = false
 let quitCleanupFinished = false
@@ -222,10 +206,6 @@ function previewPreloadPath() {
   return path.join(appRoot(), 'electron-dist', 'preview-preload.cjs')
 }
 
-function petPreloadPath() {
-  return path.join(appRoot(), 'electron-dist', 'pet-preload.cjs')
-}
-
 function previewAgentPath() {
   return path.join(appRoot(), 'src-tauri', 'resources', 'preview-agent.js')
 }
@@ -276,19 +256,12 @@ function installSystemAppearanceWatch() {
   })
 }
 
-async function loadRendererEntry(
-  window: BrowserWindow,
-  query?: Record<string, string>,
-) {
+async function loadRendererEntry(window: BrowserWindow) {
   const entry = rendererEntry()
   if (/^https?:\/\//.test(entry)) {
-    const url = new URL(entry)
-    for (const [key, value] of Object.entries(query ?? {})) {
-      url.searchParams.set(key, value)
-    }
-    await window.loadURL(url.toString())
+    await window.loadURL(new URL(entry).toString())
   } else {
-    await window.loadFile(entry, query ? { query } : undefined)
+    await window.loadFile(entry)
   }
 }
 
@@ -311,8 +284,6 @@ function getDataMigration() {
     async quiesce() {
       await Promise.allSettled([...hostOperations])
       if (mainWindow && !mainWindow.isDestroyed()) saveWindowState(app, mainWindow)
-      petWindowController?.dispose()
-      petWindowController = null
       await publicAccessManager?.dispose()
       publicAccessManager = null
       setStorageWritesFrozen(true)
@@ -341,7 +312,7 @@ function getPublicAccessManager() {
   if (publicAccessManager) return publicAccessManager
   let queue: Promise<unknown> = Promise.resolve()
   publicAccessManager = new PublicAccessManager({
-    directory: path.join(getAppMode(app).activeConfigDir ?? app.getPath('userData'), 'cc-haha', 'public-access'),
+    directory: path.join(resolveAppDataDir(getAppMode(app).activeConfigDir ?? app.getPath('userData')), 'public-access'),
     backend: {
       request<T>(route: string, method: string, body?: unknown): Promise<T> {
         const operation = queue.catch(() => {}).then(async () => {
@@ -364,14 +335,6 @@ function getPublicAccessManager() {
     },
   })
   return publicAccessManager
-}
-
-function resolvePetServerAccess(): PreviewLocalAccess | null {
-  const runtime = getServerRuntime()
-  const serverUrl = runtime.getActiveServerUrl()
-  return serverUrl
-    ? { serverUrl, token: runtime.getPetAccessToken() }
-    : null
 }
 
 function resolveMainRendererServerAccess(): PreviewLocalAccess | null {
@@ -437,39 +400,6 @@ function getPreviewService() {
   return previewService
 }
 
-function getPetWindowController() {
-  petWindowController ??= new PetWindowController({
-    createWindow: options => new BrowserWindow(options),
-    getCursorScreenPoint: () => screen.getCursorScreenPoint(),
-    getCurrentWorkArea: () => screen.getDisplayNearestPoint(
-      screen.getCursorScreenPoint(),
-    ).workArea,
-    getWorkAreaForPoint: point => screen.getDisplayNearestPoint(point).workArea,
-    preloadPath: petPreloadPath(),
-    platform: process.platform,
-    readPosition: () => readPetWindowPosition(process.env, app.getPath('home')),
-    writePosition: position => writePetWindowPosition(position, process.env, app.getPath('home')),
-    onCreated: (window) => {
-      configurePreviewSessionPermissions(window.webContents.session)
-      configureLocalServerRequestAuth(
-        window.webContents.session.webRequest,
-        resolvePetServerAccess,
-      )
-      installMainWindowNavigationGuards(window.webContents, { openExternal: openExternalUrl })
-    },
-    load: window => loadRendererEntry(window, { petWindow: '1' }),
-    onPanelPlacementChanged: (window, placement) => {
-      if (window.isDestroyed()) return
-      window.webContents.send(ELECTRON_EVENT_CHANNELS.petPanelPlacementChanged, placement)
-    },
-  })
-  return petWindowController
-}
-
-const loadCustomPetCatalog = createCustomPetCatalogLoader(() => loadCustomPets({
-    inspectImageSize: ({ data }) => nativeImage.createFromBuffer(data).getSize(),
-  }))
-
 function workspaceBrowserDownloadsDir() {
   return app.getPath('downloads')
 }
@@ -531,17 +461,6 @@ function workspaceBrowserSession() {
   return browserSession
 }
 
-
-async function listCustomPets() {
-  const { pets, errors } = await loadCustomPetCatalog()
-  return { pets, errors }
-}
-
-function focusPetSession(sessionId: string) {
-  showMainWindow(mainWindow, app)
-  mainWindow?.webContents.send(ELECTRON_EVENT_CHANNELS.petNavigateSession, sessionId)
-}
-
 function currentWindow(event: Electron.IpcMainInvokeEvent) {
   const window = BrowserWindow.fromWebContents(event.sender)
   if (!window) throw new Error('No BrowserWindow for Electron IPC event')
@@ -566,12 +485,6 @@ function registerHandler<T>(
     }
     if (channel.startsWith('desktop:public-access:') && (senderWindow !== mainWindow || event.senderFrame !== event.sender.mainFrame)) {
       throw new Error('Public access management requires the main desktop window')
-    }
-    if (
-      petWindowController?.owns(senderWindow) &&
-      !isElectronIpcChannelAllowedForPetWindow(channel)
-    ) {
-      throw new Error(`Electron IPC channel ${channel} is not available to the pet window`)
     }
     if (migrationControl) return handler(event, payload)
     const operation = Promise.resolve().then(() => handler(event, payload))
@@ -662,158 +575,11 @@ function registerIpcHandlers() {
     ELECTRON_IPC_CHANNELS.runtimeGetLocalAccessToken,
     () => getServerRuntime().getLocalAccessToken(),
   )
-  registerHandler(
-    ELECTRON_IPC_CHANNELS.runtimeGetPetAccessToken,
-    () => getServerRuntime().getPetAccessToken(),
-  )
   registerHandler(ELECTRON_IPC_CHANNELS.commandInvoke, (_event, payload) => handleCommandInvoke(payload))
   registerHandler(ELECTRON_IPC_CHANNELS.clipboardReadText, () => clipboard.readText())
   registerHandler(ELECTRON_IPC_CHANNELS.clipboardWriteText, (_event, payload) => clipboard.writeText(String(payload)))
   registerHandler(ELECTRON_IPC_CHANNELS.shellOpen, (_event, payload) => openExternalUrl(String(payload)))
   registerHandler(ELECTRON_IPC_CHANNELS.shellOpenPath, (_event, payload) => openSystemPath(resolveRelocatedAttachmentPath(String(payload))))
-  registerHandler(ELECTRON_IPC_CHANNELS.petsList, () => listCustomPets())
-  registerHandler(ELECTRON_IPC_CHANNELS.petsCreateFromImage, async (event, payload) => {
-    const input = payload as {
-      slug: string
-      displayName: string
-      description: string
-      dialogTitle?: string
-      dialogFilterName?: string
-    }
-    const imagePath = await openDialog(currentWindow(event), {
-      title: input.dialogTitle || 'Choose a transparent pet image',
-      filters: [{ name: input.dialogFilterName || 'Pet image', extensions: ['png', 'webp'] }],
-    })
-    if (typeof imagePath !== 'string') return null
-    try {
-      const pet = await loadCustomPetCatalog.invalidateAfter(() =>
-        createCustomPetFromImage({
-          slug: input.slug,
-          displayName: input.displayName,
-          description: input.description,
-          imagePath,
-        }, {
-          inspectImageSize: ({ data }) => nativeImage.createFromBuffer(data).getSize(),
-        }))
-      return { id: pet.id }
-    } catch (error) {
-      return { errorCode: getPetPackageErrorCode(error) }
-    }
-  })
-  registerHandler(ELECTRON_IPC_CHANNELS.petsCreateFromAtlas, async (event, payload) => {
-    const input = payload as {
-      slug: string
-      displayName: string
-      description: string
-      dialogTitle?: string
-      dialogFilterName?: string
-    }
-    const atlasPath = await openDialog(currentWindow(event), {
-      title: input.dialogTitle || 'Choose a v2 pet animation atlas',
-      filters: [{ name: input.dialogFilterName || 'Pet animation atlas', extensions: ['png', 'webp'] }],
-    })
-    if (typeof atlasPath !== 'string') return null
-    try {
-      const pet = await loadCustomPetCatalog.invalidateAfter(() =>
-        createCustomPetFromAtlas({
-          slug: input.slug,
-          displayName: input.displayName,
-          description: input.description,
-          atlasPath,
-        }, {
-          inspectImageSize: ({ data }) => nativeImage.createFromBuffer(data).getSize(),
-        }))
-      return { id: pet.id }
-    } catch (error) {
-      return { errorCode: getPetPackageErrorCode(error) }
-    }
-  })
-  registerHandler(ELECTRON_IPC_CHANNELS.petsPickSourceSheet, async (event, payload) => {
-    const input = payload as { dialogTitle?: string, dialogFilterName?: string }
-    const imagePath = await openDialog(currentWindow(event), {
-      title: input.dialogTitle || 'Choose a pet action sheet',
-      filters: [{ name: input.dialogFilterName || 'Pet action sheet', extensions: ['png', 'webp'] }],
-    })
-    if (typeof imagePath !== 'string') return null
-    try {
-      const source = await readCustomPetSourceImage(imagePath)
-      // The renderer needs the pixels to assemble the atlas on a canvas; the path
-      // itself is deliberately never handed over.
-      return {
-        bytes: source.data,
-        mimeType: source.mimeType,
-        width: source.width,
-        height: source.height,
-      }
-    } catch (error) {
-      return { errorCode: getPetPackageErrorCode(error) }
-    }
-  })
-  registerHandler(ELECTRON_IPC_CHANNELS.petsCreateFromAtlasBytes, async (_event, payload) => {
-    const input = payload as {
-      slug: string
-      displayName: string
-      description: string
-      atlasData: Uint8Array
-      mimeType: 'image/png' | 'image/webp'
-    }
-    try {
-      const pet = await loadCustomPetCatalog.invalidateAfter(() =>
-        createCustomPetFromAtlasBytes({
-          slug: input.slug,
-          displayName: input.displayName,
-          description: input.description,
-          atlasData: input.atlasData,
-          mimeType: input.mimeType,
-        }, {
-          inspectImageSize: ({ data }) => nativeImage.createFromBuffer(data).getSize(),
-        }))
-      return { id: pet.id }
-    } catch (error) {
-      return { errorCode: getPetPackageErrorCode(error) }
-    }
-  })
-  registerHandler(ELECTRON_IPC_CHANNELS.petsOpenFolder, async () => {
-    const root = await ensureCustomPetsRoot()
-    await openSystemPath(root)
-  })
-  registerHandler(ELECTRON_IPC_CHANNELS.petsShow, async () => {
-    await getPetWindowController().show()
-    mainWindow?.webContents.send(ELECTRON_EVENT_CHANNELS.petVisibilityChanged, true)
-  })
-  registerHandler(ELECTRON_IPC_CHANNELS.petsHide, () => {
-    getPetWindowController().hide()
-    mainWindow?.webContents.send(ELECTRON_EVENT_CHANNELS.petVisibilityChanged, false)
-  })
-  registerHandler(ELECTRON_IPC_CHANNELS.petsShowContextMenu, (event, payload) => {
-    const { closeLabel } = payload as { closeLabel: string }
-    return getPetWindowController().showContextMenu(
-      currentWindow(event),
-      closeLabel.trim(),
-      Menu,
-    )
-  })
-  registerHandler(ELECTRON_IPC_CHANNELS.petsDragWindow, (event, payload) =>
-    getPetWindowController().dragWindow(
-      currentWindow(event),
-      payload as PetWindowDragPayload,
-    ))
-  registerHandler(ELECTRON_IPC_CHANNELS.petsSetIgnoreMouseEvents, (event, payload) => {
-    getPetWindowController().setIgnoreMouseEvents(currentWindow(event), Boolean(payload))
-  })
-  registerHandler(ELECTRON_IPC_CHANNELS.petsSetInteractiveRegions, (event, payload) =>
-    getPetWindowController().setInteractiveRegions(
-      currentWindow(event),
-      payload as Electron.Rectangle[],
-    ))
-  registerHandler(ELECTRON_IPC_CHANNELS.petsFocusMainWindow, (event) => {
-    if (!getPetWindowController().owns(currentWindow(event))) {
-      throw new Error('Pet window IPC sender does not own the companion window')
-    }
-    showMainWindow(mainWindow, app)
-  })
-  registerHandler(ELECTRON_IPC_CHANNELS.petsFocusSession, (_event, payload) =>
-    focusPetSession(String(payload)))
   registerHandler(ELECTRON_IPC_CHANNELS.dialogOpen, (event, payload) =>
     openDialog(currentWindow(event), payload as Parameters<typeof openDialog>[1]))
   registerHandler(ELECTRON_IPC_CHANNELS.dialogSave, (event, payload) =>
@@ -883,10 +649,9 @@ function registerIpcHandlers() {
   registerHandler(ELECTRON_IPC_CHANNELS.previewClose, () => getPreviewService().close())
   registerHandler(ELECTRON_IPC_CHANNELS.previewMessage, (event, payload) => getPreviewService().message(payload, event.sender))
   registerHandler(ELECTRON_IPC_CHANNELS.workspaceBrowserCreate, (event, payload) => {
-    // Pages are guests of the main window's renderer. Trace and pet windows
-    // load the same preload, so without this a secondary window could register
-    // pages it does not host — and own the menu parent of every page. Same
-    // guard shape as `appSetLocalePreference`.
+    // 网页是主窗口渲染进程的 guest。若不加这道检查，任何加载同一 preload 的
+    // 其他窗口都能注册并不由它承载的页面，并成为所有页面菜单的父窗口。
+    // 守卫形式与 `appSetLocalePreference` 相同。
     if (!mainWindow || currentWindow(event) !== mainWindow) {
       throw new Error('Only the main window can host workspace browser pages')
     }
@@ -971,7 +736,6 @@ function registerIpcHandlers() {
     lastAppliedAppearance = payload
     applyAppliedAppearance(payload, {
       app,
-      // The pet window is deliberately transparent, so it stays out of this.
       windows: () => mainWindow ? [mainWindow] : [],
     })
   })
@@ -1021,18 +785,9 @@ async function createMainWindow() {
       mainWindow!.webContents.id,
     ),
   )
-  // Audio capture (dictation) is limited to application windows showing the app
-  // entry: the main window and the detached trace window, which renders the same
-  // chat input. Preview and workspace pages use their own partitions. Other
-  // permissions stay as before.
-  installMicrophonePermissions(mainWindow.webContents.session, {
-    isAppContents: contents => {
-      const owner = BrowserWindow.fromWebContents(contents)
-      return !!owner && !owner.isDestroyed()
-    },
-    isAppUrl: createRendererUrlMatcher(rendererEntry()),
-    systemPreferences,
-  })
+  // 应用窗口共用的会话不授予麦克风/摄像头采集（语音输入移除后没有功能需要），
+  // 其余权限保持原来的放行行为。预览和工作区网页用各自的分区，不经过这里。
+  installAppSessionPermissions(mainWindow.webContents.session)
   installMainWindowNavigationGuards(mainWindow.webContents, { openExternal: openExternalUrl })
   await installRendererContextMenu(
     mainWindow,
@@ -1122,6 +877,8 @@ installStarAgentOpenUrlHandler(app, () => showMainWindow(mainWindow, app))
 registerIpcHandlers()
 
 app.whenReady().then(async () => {
+  // Before any session opens the built-in browser's partition: its cookies and cache move with the rename.
+  migrateBrowserPartitionAtStartup(app.getPath('userData'))
   applyWindowsAppUserModelId(app)
   clearAppManagedPortableEnv()
   // Before the server starts: it inherits this and opens projects in the IDE
@@ -1142,6 +899,9 @@ app.whenReady().then(async () => {
     return
   }
   if (validation) process.env.CC_HAHA_MIGRATION_VALIDATION = '1'
+  // The data directory is settled and the local server has not started: rename the app folder
+  // older builds called cc-haha. A start that validates a moved data directory leaves it to the next one.
+  else migrateAppDataFoldersAtStartup({ configDir: claudeConfigDir(process.env), userDataDir: app.getPath('userData') })
   installSystemAppearanceWatch()
   applySystemPrefs(app)
   screen.on('display-metrics-changed', (_event, _display, changedMetrics) => {
@@ -1235,7 +995,6 @@ app.on('before-quit', event => {
     terminal: () => { terminalService?.killAll() },
     preview: () => { previewService?.close() },
     workspaceBrowser: () => { workspaceBrowserService?.closeAll() },
-    pet: () => { petWindowController?.dispose() },
   }
   // A destroyed native view or PTY can throw during cleanup. Keep going so a
   // failed resource cannot leave every later quit blocked by cleanupStarted.
@@ -1247,7 +1006,6 @@ app.on('before-quit', event => {
     }
   }
   trayController = null
-  petWindowController = null
   // Keep Electron (and the server's stdout/stderr pipes) alive until the server
   // has waited for its CLI children to finish their graceful cleanup. The CLI
   // owns the launchd-reparented Computer Use helper, so exiting the host first

@@ -1,5 +1,5 @@
 /**
- * Media task records, one JSON file per task under `<config>/cc-haha/star/tasks`.
+ * Media task records, one JSON file per task under `<config>/star-agent/star/tasks`.
  *
  * One file per task keeps writers from different processes (the desktop
  * server and a CLI-only MCP server) from overwriting each other; the desktop
@@ -10,6 +10,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { randomBytes } from 'node:crypto'
 
+import { resolveRelocatedAttachmentPath } from '../../../utils/storageRelocations.js'
 import { starConfigDir, writePrivateJson } from './starConfig.js'
 
 export type StarMediaKind = 'image' | 'video'
@@ -81,9 +82,34 @@ export function saveStarTask(task: StarMediaTask): StarMediaTask {
   return next
 }
 
+/**
+ * Records keep absolute paths. One written before the app folder was renamed
+ * (src/utils/appDataDir.ts) names `…/cc-haha/star/outputs/…`; it is read with
+ * the folder's current path, so the library, the file route and deletion all
+ * find the files where they now are. Paths elsewhere (a chosen save folder)
+ * are left as they are.
+ */
+function currentPath(file: string): string {
+  try {
+    return resolveRelocatedAttachmentPath(file)
+  } catch {
+    return file
+  }
+}
+
+function withCurrentPaths(task: StarMediaTask): StarMediaTask {
+  return {
+    ...task,
+    ...(task.saveDir ? { saveDir: currentPath(task.saveDir) } : {}),
+    outputs: Array.isArray(task.outputs)
+      ? task.outputs.map(output => (output?.file ? { ...output, file: currentPath(output.file) } : output))
+      : task.outputs,
+  }
+}
+
 export function readStarTask(id: string): StarMediaTask | null {
   try {
-    return JSON.parse(fs.readFileSync(taskPath(id), 'utf-8')) as StarMediaTask
+    return withCurrentPaths(JSON.parse(fs.readFileSync(taskPath(id), 'utf-8')) as StarMediaTask)
   } catch {
     return null
   }

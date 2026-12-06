@@ -1,3 +1,4 @@
+import { resolveAppDataDir } from '../../../utils/appDataDir.js'
 import { randomUUID } from 'node:crypto'
 import {
   lstat,
@@ -85,7 +86,7 @@ export function isConfirmedLocalIndexCorruption(error: unknown): boolean {
 }
 
 function assertManagedDatabasePath(scope: string, databasePath: string): void {
-  const expected = resolve(scope, 'cc-haha', 'db', 'index-v1.sqlite')
+  const expected = resolve(resolveAppDataDir(scope), 'db', 'index-v1.sqlite')
   if (resolve(databasePath) !== expected) {
     throw new LocalIndexRecoveryError(LOCAL_INDEX_UNSAFE_PATH)
   }
@@ -109,7 +110,7 @@ async function prepareManagedBackupsRoot(
 ): Promise<string> {
   const normalizedScope = resolve(scope)
   await mkdir(normalizedScope, { recursive: true })
-  const ccHahaDir = join(normalizedScope, 'cc-haha')
+  const ccHahaDir = resolveAppDataDir(normalizedScope)
   const databaseDir = join(ccHahaDir, 'db')
   const backupsRoot = join(databaseDir, 'backups')
   if (dirname(resolve(databasePath)) !== databaseDir) {

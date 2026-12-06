@@ -1,15 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { PUBLIC_ACCESS_CONSENT_VERSION } from '../../src/lib/desktopHost/types'
-import { ELECTRON_IPC_CHANNELS } from './channels'
+import { ELECTRON_EVENT_CHANNELS, ELECTRON_IPC_CHANNELS } from './channels'
 import {
   ELECTRON_IPC_VALIDATORS,
   isElectronIpcChannel,
-  isElectronIpcChannelAllowedForPetWindow,
   validateElectronIpcPayload,
 } from './capabilities'
 
 describe('Electron IPC capabilities', () => {
-  it('validates migration paths and identities and keeps migration IPC unavailable to pet windows', () => {
+  it('validates migration paths and identities', () => {
     expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.migrationPrepare, { targetDir: 'D:\\cc-haha-data' })).toBe(true)
     for (const payload of [undefined, {}, { targetDir: '' }, { targetDir: '   ' }, { targetDir: 2 }, { targetDir: 'bad\u0000path' }, { targetDir: 'D:\\data', sourceDir: 'C:\\data' }]) {
       expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.migrationPrepare, payload)).toBe(false)
@@ -22,9 +21,6 @@ describe('Electron IPC capabilities', () => {
     }
     expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.migrationStatus, undefined)).toBe(true)
     expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.migrationStatus, {})).toBe(false)
-    for (const channel of [ELECTRON_IPC_CHANNELS.migrationPrepare, ELECTRON_IPC_CHANNELS.migrationStart, ELECTRON_IPC_CHANNELS.migrationStatus, ELECTRON_IPC_CHANNELS.migrationCancel]) {
-      expect(isElectronIpcChannelAllowedForPetWindow(channel)).toBe(false)
-    }
   })
 
   it('restricts public access credentials and consent to validated desktop IPC', () => {
@@ -35,9 +31,6 @@ describe('Electron IPC capabilities', () => {
     expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.publicAccessStart, PUBLIC_ACCESS_CONSENT_VERSION)).toBe(true)
     for (const value of [0, PUBLIC_ACCESS_CONSENT_VERSION - 1, PUBLIC_ACCESS_CONSENT_VERSION + 1, '2', null]) {
       expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.publicAccessStart, value)).toBe(false)
-    }
-    for (const channel of Object.values(ELECTRON_IPC_CHANNELS).filter(value => value.startsWith('desktop:public-access:'))) {
-      expect(isElectronIpcChannelAllowedForPetWindow(channel)).toBe(false)
     }
   })
 
@@ -53,15 +46,13 @@ describe('Electron IPC capabilities', () => {
     for (const value of [undefined, {}, { ...configuration, customUrl: 'http://relay.example.test' }, { ...configuration, customUrl: 'https://relay.example.test/remote' }, { ...configuration, customUrl: 'https://user:password@relay.example.test' }, { ...configuration, localPort: 80 }, { ...configuration, localPort: '17463' }, { ...configuration, mode: 'unknown' }, { ...configuration, localHost: '0.0.0.0' }]) {
       expect(validateElectronIpcPayload(channel, value)).toBe(false)
     }
-    expect(isElectronIpcChannelAllowedForPetWindow(channel)).toBe(false)
   })
 
-  it('accepts only the typed browser-menu fields and keeps the channel unavailable to pets', () => {
+  it('accepts only the typed browser-menu fields', () => {
     const channel = ELECTRON_IPC_CHANNELS.workspaceBrowserShowMenu
     const labels = Object.fromEntries(['find', 'print', 'zoom', 'zoomIn', 'zoomOut', 'zoomReset', 'capture', 'pickElement', 'downloads', 'history', 'openExternal'].map(key => [key, key]))
     const payload = { tabId: 'wb-1', x: 20, y: 44, labels, zoomFactor: 1, hasPage: true, canOpenExternal: true }
     expect(validateElectronIpcPayload(channel, payload)).toBe(true)
-    expect(isElectronIpcChannelAllowedForPetWindow(channel)).toBe(false)
     for (const patch of [
       { tabId: '' }, { tabId: '../bad' }, { x: NaN }, { y: Infinity }, { x: '20' },
       { zoomFactor: 0 }, { zoomFactor: NaN }, { canOpenExternal: 'true' }, { hasPage: undefined }, { hasPage: 'true' },
@@ -98,14 +89,34 @@ describe('Electron IPC capabilities', () => {
     expect(isElectronIpcChannel('ipcRenderer:send-anything')).toBe(false)
   })
 
+  it('exposes no desktop pet channel or pet access token after the pet was removed', () => {
+    // 桌宠已整体移除：旧版本的渲染进程（或被篡改的页面）再调用这些通道时，
+    // 必须在 isElectronIpcChannel 这一层就被拒绝，而不是落到一个不存在的处理器上。
+    const retiredInvokeChannels = [
+      'desktop:runtime:get-pet-access-token',
+      'desktop:pets:list',
+      'desktop:pets:show',
+      'desktop:pets:hide',
+      'desktop:pets:create-from-image',
+      'desktop:pets:create-from-atlas-bytes',
+      'desktop:pets:focus-session',
+    ]
+    for (const channel of retiredInvokeChannels) {
+      expect(isElectronIpcChannel(channel), channel).toBe(false)
+    }
+    const allChannels = [
+      ...Object.values(ELECTRON_IPC_CHANNELS),
+      ...Object.values(ELECTRON_EVENT_CHANNELS),
+    ] as string[]
+    expect(allChannels.filter(channel => /pet/i.test(channel))).toEqual([])
+  })
+
   it('validates structured payloads before they reach ipcRenderer.invoke', () => {
     expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.shellOpen, 'https://example.com')).toBe(true)
     expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.shellOpen, { url: 'https://example.com' })).toBe(false)
     expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.clipboardReadText, undefined)).toBe(true)
     expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.clipboardWriteText, 'paste me')).toBe(true)
     expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.clipboardWriteText, { text: 'paste me' })).toBe(false)
-    expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.petsFocusSession, '4673a448-9e2c-475e-898d-9aa0ee2d1ab7')).toBe(true)
-    expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.petsFocusSession, '../escape')).toBe(false)
     expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.windowClose, undefined)).toBe(true)
     expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.windowClose, {})).toBe(false)
     expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.windowStartDragging, undefined)).toBe(true)
@@ -158,87 +169,6 @@ describe('Electron IPC capabilities', () => {
     expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.updateCheck, { proxy: 'http://127.0.0.1:7890', extra: true })).toBe(false)
     expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.appSetLocalePreference, 'zh-TW')).toBe(true)
     expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.appSetLocalePreference, 'fr')).toBe(false)
-    expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.petsList, undefined)).toBe(true)
-    expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.petsList, {})).toBe(false)
-    expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.petsCreateFromImage, {
-      slug: 'moon-cat',
-      displayName: 'Moon Cat',
-      description: 'A quiet companion.',
-      dialogTitle: '选择透明背景的宠物图片',
-      dialogFilterName: '宠物图片',
-    })).toBe(true)
-    expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.petsCreateFromImage, {
-      slug: 'moon-cat',
-      displayName: 'Moon Cat',
-      description: 'A quiet companion.',
-      dialogTitle: 'Bad\nTitle',
-    })).toBe(false)
-    expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.petsCreateFromAtlas, {
-      slug: 'moon-cat',
-      displayName: 'Moon Cat',
-      description: 'A quiet companion.',
-    })).toBe(true)
-    expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.petsCreateFromAtlas, {
-      slug: '../escape',
-      displayName: 'Moon Cat',
-      description: 'A quiet companion.',
-    })).toBe(false)
-    expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.petsCreateFromAtlas, {
-      slug: 'moon-cat',
-      displayName: 'Moon Cat',
-      description: 'A quiet companion.',
-      atlasPath: '/tmp/private.png',
-    })).toBe(false)
-    expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.petsOpenFolder, undefined)).toBe(true)
-    expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.petsShow, undefined)).toBe(true)
-    expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.petsHide, undefined)).toBe(true)
-    expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.petsShowContextMenu, {
-      closeLabel: '关闭宠物',
-    })).toBe(true)
-    expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.petsShowContextMenu, {
-      closeLabel: '   ',
-    })).toBe(false)
-    expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.petsShowContextMenu, {
-      closeLabel: 'x'.repeat(81),
-    })).toBe(false)
-    expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.petsShowContextMenu, {
-      closeLabel: 'Close\nPet',
-    })).toBe(false)
-    expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.petsShowContextMenu, {
-      closeLabel: 'Close pet',
-      extra: true,
-    })).toBe(false)
-    expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.petsDragWindow, {
-      phase: 'move',
-      x: -1_240.5,
-      y: 480,
-    })).toBe(true)
-    expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.petsDragWindow, {
-      phase: 'move',
-      x: Number.NaN,
-      y: 480,
-    })).toBe(false)
-    expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.petsDragWindow, {
-      phase: 'teleport',
-      x: 120,
-      y: 480,
-    })).toBe(false)
-    expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.petsDragWindow, {
-      phase: 'end',
-      x: 120,
-      y: 480,
-      windowId: 2,
-    })).toBe(false)
-    expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.petsSetInteractiveRegions, [
-      { x: 100, y: 220, width: 144, height: 160 },
-    ])).toBe(true)
-    expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.petsSetInteractiveRegions, [
-      { x: -1, y: 0, width: 20, height: 20 },
-    ])).toBe(false)
-    expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.petsFocusMainWindow, undefined)).toBe(true)
-    expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.petsFocusMainWindow, {})).toBe(false)
-    expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.petsFocusSession, 'session-123')).toBe(true)
-    expect(validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.petsFocusSession, '../escape')).toBe(false)
   })
 
   it('pins the reported appearance colors to literal 6-digit hex', () => {
@@ -272,63 +202,6 @@ describe('Electron IPC capabilities', () => {
         validateElectronIpcPayload(ELECTRON_IPC_CHANNELS.appearanceSetApplied, invalid),
         JSON.stringify(invalid),
       ).toBe(false)
-    }
-  })
-
-  it('keeps the appearance channel away from the pet window', () => {
-    // The pet window is transparent and must not repaint the main window.
-    expect(isElectronIpcChannelAllowedForPetWindow(
-      ELECTRON_IPC_CHANNELS.appearanceSetApplied,
-    )).toBe(false)
-  })
-
-  it('gives the pet renderer only runtime bootstrap and companion controls', () => {
-    expect(isElectronIpcChannelAllowedForPetWindow(
-      ELECTRON_IPC_CHANNELS.appGetLocalePreference,
-    )).toBe(true)
-    expect(isElectronIpcChannelAllowedForPetWindow(
-      ELECTRON_IPC_CHANNELS.appSetLocalePreference,
-    )).toBe(false)
-    expect(isElectronIpcChannelAllowedForPetWindow(
-      ELECTRON_IPC_CHANNELS.appGetPreferredSystemLanguages,
-    )).toBe(true)
-    expect(isElectronIpcChannelAllowedForPetWindow(
-      ELECTRON_IPC_CHANNELS.runtimeGetServerUrl,
-    )).toBe(true)
-    expect(isElectronIpcChannelAllowedForPetWindow(
-      ELECTRON_IPC_CHANNELS.runtimeGetPetAccessToken,
-    )).toBe(true)
-    expect(isElectronIpcChannelAllowedForPetWindow(
-      ELECTRON_IPC_CHANNELS.runtimeGetLocalAccessToken,
-    )).toBe(false)
-    expect(isElectronIpcChannelAllowedForPetWindow(ELECTRON_IPC_CHANNELS.petsList)).toBe(true)
-    expect(isElectronIpcChannelAllowedForPetWindow(ELECTRON_IPC_CHANNELS.petsHide)).toBe(true)
-    expect(isElectronIpcChannelAllowedForPetWindow(
-      ELECTRON_IPC_CHANNELS.petsShowContextMenu,
-    )).toBe(true)
-    expect(isElectronIpcChannelAllowedForPetWindow(
-      ELECTRON_IPC_CHANNELS.petsDragWindow,
-    )).toBe(true)
-    expect(isElectronIpcChannelAllowedForPetWindow(ELECTRON_IPC_CHANNELS.petsFocusSession)).toBe(true)
-    expect(isElectronIpcChannelAllowedForPetWindow(
-      ELECTRON_IPC_CHANNELS.petsFocusMainWindow,
-    )).toBe(true)
-
-    for (const forbidden of [
-      ELECTRON_IPC_CHANNELS.commandInvoke,
-      ELECTRON_IPC_CHANNELS.runtimeGetLocalAccessToken,
-      ELECTRON_IPC_CHANNELS.shellOpen,
-      ELECTRON_IPC_CHANNELS.shellOpenPath,
-      ELECTRON_IPC_CHANNELS.dialogOpen,
-      ELECTRON_IPC_CHANNELS.petsCreateFromImage,
-      ELECTRON_IPC_CHANNELS.petsCreateFromAtlas,
-      ELECTRON_IPC_CHANNELS.updateRelaunch,
-      ELECTRON_IPC_CHANNELS.terminalSpawn,
-      ELECTRON_IPC_CHANNELS.previewOpen,
-      ELECTRON_IPC_CHANNELS.appModeSet,
-      ELECTRON_IPC_CHANNELS.adaptersRestartSidecar,
-    ]) {
-      expect(isElectronIpcChannelAllowedForPetWindow(forbidden)).toBe(false)
     }
   })
 })

@@ -19,6 +19,7 @@ import { useWorkflowStore } from './workflowStore'
 import { useSessionRuntimeStore } from './sessionRuntimeStore'
 import { useProviderStore } from './providerStore'
 import { reconcileRuntimeSelection, resolveActiveProviderRuntimeSelection } from '../lib/runtimeSelection'
+import { rememberSlashCommandLabels } from '../lib/slashCommandLabels'
 import { useSettingsStore } from './settingsStore'
 import { getStarBrandName } from './starBrandStore'
 import { isModelReasoningEffort } from '../../../src/shared/modelReasoning'
@@ -3468,6 +3469,7 @@ export const useChatStore = create<ChatStore>((setState, get) => {
       if (!options?.minimalBootstrap) get().loadHistory(sessionId)
       sessionsApi.getSlashCommands(sessionId)
         .then(({ commands }) => {
+          rememberSlashCommandLabels(commands)
           if (get().sessions[sessionId]) {
             set((s) => ({ sessions: updateSessionIn(s.sessions, sessionId, () => ({ slashCommands: commands })) }))
           }
@@ -3783,7 +3785,9 @@ export const useChatStore = create<ChatStore>((setState, get) => {
 
   setSessionPermissionMode: (sessionId, mode) => {
     const session = get().sessions[sessionId]
-    if (!session || session.chatState !== 'idle') return
+    // Allowed mid-turn: the server queues the change behind the running turn
+    // (enqueueRuntimeTransition / deferred restart) instead of racing it.
+    if (!session) return
     wsManager.send(sessionId, { type: 'set_permission_mode', mode })
   },
 
@@ -5991,6 +5995,14 @@ export const useChatStore = create<ChatStore>((setState, get) => {
         useTabStore.getState().updateTabTitle(msg.sessionId, msg.title)
         break
       case 'system_notification':
+        if (msg.subtype === 'open_workspace_browser') {
+          // Agent's OpenInAppBrowser tool. Loaded lazily so the chat store does
+          // not pull the workspace store graph (which imports this store) eagerly.
+          void import('../lib/workspace/agentBrowserRequest')
+            .then(({ openAgentBrowserRequest }) => { openAgentBrowserRequest(sessionId, msg.data) })
+            .catch(() => {})
+          break
+        }
         if (msg.subtype === 'scheduled_tasks_changed') {
           void useTaskStore.getState().fetchTasks()
           break

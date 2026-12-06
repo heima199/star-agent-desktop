@@ -25,7 +25,6 @@ import {
   captureProjectDisplayNameHydrationRevision,
   hydrateProjectDisplayNames,
 } from '../../stores/projectDisplayNameStore'
-import { openDesktopNotificationTarget } from '../../lib/desktopNotificationNavigation'
 import { TabBar } from './TabBar'
 import { WorkspaceHeaderProvider } from './WorkspaceHeaderContext'
 import { StartupErrorView } from './StartupErrorView'
@@ -40,11 +39,6 @@ import { StarDialogs } from '../star/StarDialogs'
 import { ErrorBoundary } from '../ErrorBoundary'
 import { StarSettingsHost } from '../star/settings/StarSettingsModal'
 import { useStarSync } from '../star/useStarSync'
-import type { Tab } from '../../stores/tabStore'
-
-function isChatTab(tab: Tab | undefined) {
-  return tab?.type === 'session'
-}
 
 export function AppShell() {
   const fetchSettings = useSettingsStore((s) => s.fetchAll)
@@ -72,7 +66,6 @@ export function AppShell() {
   const sidebarWidth = useUIStore((s) => s.sidebarWidth)
   const sidebarResize = useSidebarResize(shellLayout === 'desktop')
   const activeTab = tabs.find((tab) => tab.sessionId === activeTabId)
-  const isActiveChatTab = isChatTab(activeTab)
 
   useEffect(() => {
     const sessionStore = useSessionStore.getState()
@@ -121,9 +114,6 @@ export function AppShell() {
               preferences.projectDisplayNames ?? {},
               displayNameHydrationRevision,
             )
-            if (desktopRuntime && preferences.pet.enabled) {
-              return getDesktopHost().pets.show()
-            }
           })
           .catch(() => undefined)
 
@@ -176,30 +166,6 @@ export function AppShell() {
     return () => { unlisten?.() }
   }, [])
 
-  useEffect(() => {
-    const host = getDesktopHost()
-    if (!host.isDesktop || !host.pets) return
-    let unlisten: (() => void) | undefined
-    let disposed = false
-    host.pets.onNavigateSession((sessionId) => {
-      openDesktopNotificationTarget({ type: 'session', sessionId })
-    })
-      .then((fn) => {
-        if (disposed) fn()
-        else unlisten = fn
-      })
-      .catch(() => {})
-    return () => {
-      disposed = true
-      unlisten?.()
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!ready || !desktopRuntime || !isActiveChatTab || !activeTabId) return
-    void desktopUiPreferencesApi.updatePetPreferences({ lastSessionId: activeTabId })
-      .catch(() => undefined)
-  }, [activeTabId, desktopRuntime, isActiveChatTab, ready])
 
   useKeyboardShortcuts()
   useElectronWindowDragRegions()
@@ -267,7 +233,7 @@ export function AppShell() {
         className="min-w-0 flex-1 flex flex-col overflow-hidden"
       >
         <WorkspaceHeaderProvider>
-          <TabBar />
+          <TabBar showSessionTabs={false} />
           <div data-testid="content-card" className="content-card">
             <ErrorBoundary scope="region" resetKey={activeTabId}>
               <ContentRouter />

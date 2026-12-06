@@ -10,11 +10,11 @@ import { publicAssetPath } from '../../lib/publicAsset'
 import { getStarBrandName, useStarBrand } from '../../stores/starBrandStore'
 
 /**
- * What a profile is called until someone names it: the local server's default,
- * which is still the upstream project's name. The page shows the product's
- * name in its place (设置 → 数据管理 → 使用统计 read "cc-haha").
+ * What a profile is called until someone names it: empty, as the local server
+ * stores it (it reads the old builds' default, the upstream project's name, as
+ * empty too). The page shows the product's name in its place.
  */
-export const UNNAMED_PROFILE_DISPLAY_NAME = 'cc-haha'
+export const UNNAMED_PROFILE_DISPLAY_NAME = ''
 
 export const DEFAULT_PROFILE: DesktopProfilePreferences = {
   displayName: UNNAMED_PROFILE_DISPLAY_NAME,
@@ -25,7 +25,7 @@ export const DEFAULT_PROFILE: DesktopProfilePreferences = {
 
 /** The profile as the page shows it: one nobody named carries the product's name. */
 export function withProductName(profile: DesktopProfilePreferences, productName: string): DesktopProfilePreferences {
-  return profile.displayName === UNNAMED_PROFILE_DISPLAY_NAME ? { ...profile, displayName: productName } : profile
+  return profile.displayName.trim() === UNNAMED_PROFILE_DISPLAY_NAME ? { ...profile, displayName: productName } : profile
 }
 
 export const DEFAULT_AVATAR_SRC = publicAssetPath('app-icon.png')

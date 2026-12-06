@@ -7,8 +7,8 @@ import { SegmentedControl } from '@/components/ui/SegmentedControl'
 import { cx } from '@/lib/cx'
 import { useSessionStore } from '@/stores/sessionStore'
 import { newWorkbenchId, useStarWorkbenchStore, type BoardCard, type CalendarEvent } from '@/stores/starWorkbenchStore'
-import { SCHEDULED_TAB_ID, useTabStore } from '@/stores/tabStore'
 import { useTaskStore } from '@/stores/taskStore'
+import { openScheduledTasks } from '@/components/tasks/scheduledView'
 import { openStarPage } from '../../../components/star/starPages'
 import {
   CALENDAR_COLORS,
@@ -73,7 +73,7 @@ type CardDialogState = { card: BoardCard | null; defaults?: Partial<CardDraft> }
 
 /**
  * 日历: the 日 / 周 / 月 / 日程 views over 我的日程, 看板 due dates, scheduled-task
- * runs and the day's conversations. The rail holds the small month, the
+ * runs and the day's conversations. 它是定时任务页的「日历」视图（2026-12 起侧栏不再单列日历）。 The rail holds the small month, the
  * layers, 未安排的任务 (drag one onto a day to give it a due date) and a few
  * numbers from this workspace.
  */
@@ -265,7 +265,7 @@ export function CalendarPage() {
               <IconButton
                 size="xs"
                 tone="muted"
-                label="新建任务"
+                label="新建看板任务"
                 icon={<Plus size={14} strokeWidth={1.75} aria-hidden="true" />}
                 onClick={() => setCardDialog({ card: null, defaults: { column: 'todo', due: null } })}
               />
@@ -307,7 +307,8 @@ export function CalendarPage() {
               icon={<Bot size={14} strokeWidth={1.75} aria-hidden="true" className={LAYER_TONES.automations.text} />}
               label="自动化"
               value={`7 天内运行 ${stats.nextWeekRuns} 次`}
-              onClick={() => useTabStore.getState().openTab(SCHEDULED_TAB_ID, '定时任务', 'scheduled')}
+              // 日历就在定时任务页里：点「自动化」切回任务列表。
+              onClick={() => openScheduledTasks('list')}
             />
             <StatRow
               icon={<Footprints size={14} strokeWidth={1.75} aria-hidden="true" className={LAYER_TONES.footprints.text} />}
