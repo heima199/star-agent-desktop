@@ -35,8 +35,23 @@ function matchesPhoneWidth(): boolean {
   return window.matchMedia(PHONE_QUERY).matches
 }
 
+/**
+ * Dev-only escape hatch: `?shell=desktop` forces the desktop shell in a plain
+ * browser (e.g. a preview pane that reports touch points). Stripped from
+ * production builds by the `import.meta.env.DEV` guard.
+ */
+function devForcedDesktopShell(): boolean {
+  if (!import.meta.env.DEV || typeof window === 'undefined') return false
+  try {
+    return new URLSearchParams(window.location.search).get('shell') === 'desktop'
+  } catch {
+    return false
+  }
+}
+
 export function useMobileShellLayout(desktopRuntime: boolean): MobileShellLayout {
   const [narrow, setNarrow] = useState(matchesPhoneWidth)
+  if (devForcedDesktopShell()) desktopRuntime = true
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return

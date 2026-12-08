@@ -11,7 +11,8 @@ type Tag = { label: string; gold?: boolean }
 type Row = { choice: ModelProviderChoice; model: ModelInfo; star?: StarChatModel }
 type Group = { key: string; label: string; count: number; logo?: string; color?: string }
 
-function readFavorites(): string[] {
+/** 收藏的模型（`providerId:modelId`），快捷模型菜单也按它排在前面。 */
+export function readFavorites(): string[] {
   try {
     const raw = window.localStorage.getItem(FAVORITES_KEY)
     const parsed: unknown = raw ? JSON.parse(raw) : []

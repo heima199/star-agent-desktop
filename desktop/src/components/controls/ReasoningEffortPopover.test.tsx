@@ -52,8 +52,8 @@ describe('ReasoningEffortPopover', () => {
     const popover = screen.getByTestId('reasoning-effort-popover')
     expect(popover).toHaveStyle({ width: '300px' })
     expect(popover).toHaveClass('rounded-[var(--radius-lg)]', 'border-[var(--color-border)]', 'shadow-[var(--shadow-dropdown)]', 'p-1')
-    expect(screen.getByTestId('reasoning-effort-description')).toHaveTextContent('强度越高')
-    const slider = screen.getByRole('slider', { name: '推理强度' })
+    expect(screen.getByTestId('reasoning-effort-description')).toHaveTextContent('投入程度越高')
+    const slider = screen.getByRole('slider', { name: '思考强度' })
     expect(slider).toHaveAttribute('aria-orientation', 'vertical')
     expect(slider).toHaveClass('flex-col')
     expect(screen.getAllByTestId('reasoning-effort-stop').map((stop) => stop.textContent))
@@ -88,7 +88,7 @@ describe('ReasoningEffortPopover', () => {
   it('renders every model-supported stop and exposes the selected localized value', () => {
     renderPopover()
 
-    const slider = screen.getByRole('slider', { name: '推理强度' })
+    const slider = screen.getByRole('slider', { name: '思考强度' })
     expect(slider).toHaveAttribute('aria-valuemin', '0')
     expect(slider).toHaveAttribute('aria-valuemax', '4')
     expect(slider).toHaveAttribute('aria-valuenow', '3')
@@ -110,7 +110,7 @@ describe('ReasoningEffortPopover', () => {
 
   it('supports keyboard navigation and clamps at supported endpoints', () => {
     const { onChange, rerender, anchorRef } = renderPopover({ value: 'low' })
-    const slider = screen.getByRole('slider', { name: '推理强度' })
+    const slider = screen.getByRole('slider', { name: '思考强度' })
 
     fireEvent.keyDown(slider, { key: 'ArrowLeft' })
     fireEvent.keyDown(slider, { key: 'ArrowRight' })
@@ -129,13 +129,13 @@ describe('ReasoningEffortPopover', () => {
         onClose={vi.fn()}
       />,
     )
-    fireEvent.keyDown(screen.getByRole('slider', { name: '推理强度' }), { key: 'ArrowRight' })
+    fireEvent.keyDown(screen.getByRole('slider', { name: '思考强度' }), { key: 'ArrowRight' })
     expect(onChange.mock.calls).toEqual([['medium'], ['max']])
   })
 
   it('closes on Escape and outside pointer interaction', () => {
     const { onClose } = renderPopover()
-    const slider = screen.getByRole('slider', { name: '推理强度' })
+    const slider = screen.getByRole('slider', { name: '思考强度' })
 
     fireEvent.keyDown(slider, { key: 'Escape' })
     fireEvent.pointerDown(screen.getByRole('button', { name: '外部区域' }))

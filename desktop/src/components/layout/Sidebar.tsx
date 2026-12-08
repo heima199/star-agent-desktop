@@ -1019,6 +1019,7 @@ export function Sidebar({
         collapsed={!expanded}
         activeTabId={activeTabId}
         onNewSession={createSessionInCurrentProject}
+        onNewProject={openProjectCreator}
         modKey={MOD_KEY}
         newSessionLabel={t('sidebar.newSession')}
         newTaskLabel={t('sidebar.newTask')}

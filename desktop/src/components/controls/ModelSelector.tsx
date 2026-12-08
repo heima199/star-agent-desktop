@@ -1,7 +1,8 @@
 import { MODEL_SLOTS, type ModelSlot } from '@/lib/providerModelContext'
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowRight, Bot, Check, ChevronDown } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Bot, Check, ChevronDown, ChevronRight } from 'lucide-react'
+import { Switch } from '@/components/ui/Switch'
 import {
   COMPOSER_MENU_ITEM,
   COMPOSER_MENU_ITEM_ACTIVE,
@@ -51,7 +52,7 @@ import {
 import { MobileBottomSheet } from '@/components/ui/MobileBottomSheet'
 import { SearchField } from '@/components/ui/SearchField'
 import { ReasoningEffortPopover } from './ReasoningEffortPopover'
-import { BrandMark, StarModelPanel } from './StarModelPanel'
+import { BrandMark, StarModelPanel, readFavorites } from './StarModelPanel'
 import { modelBrandLogo } from './modelBrandLogos'
 import { closestSupportedEffort, resolveStarModelEfforts } from './starModelReasoning'
 import { policyOffersProvider, useModelPolicy } from '../../lib/modelPolicy'
@@ -92,6 +93,11 @@ type Props = {
   disabled?: boolean
   compact?: boolean
   fluid?: boolean
+  /**
+   * Claude 桌面端样式（首页底栏）：触发器是「模型名 强度」一行字，点开是
+   * 「模型 · 本次会话」短列表 + 思考强度子菜单 + 更多模型（完整面板）。
+   */
+  quickMenu?: boolean
 }
 
 export type ModelSelectorHandle = {
@@ -123,6 +129,10 @@ const STAR_DROPDOWN_MAX_HEIGHT = 520
  */
 const STAR_PANEL_HEADER_ALLOWANCE = 96
 const STAR_PANEL_MIN_HEIGHT = 120
+/** Claude 桌面端的快捷模型菜单。 */
+const QUICK_DROPDOWN_WIDTH = 300
+const QUICK_DROPDOWN_MAX_HEIGHT = 480
+const QUICK_MODEL_LIMIT = 4
 const PROVIDER_PRESET_DEFAULT_ENVS = new Map(
   BUNDLED_PROVIDER_PRESETS.map(preset => [preset.id, preset.defaultEnv ?? {}]),
 )
@@ -386,6 +396,7 @@ export const ModelSelector = forwardRef<ModelSelectorHandle, Props>(function Mod
   disabled = false,
   compact = false,
   fluid = false,
+  quickMenu = false,
 }: Props = {}, selectorRef) {
   const t = useTranslation()
   const isMobileBrowser = useMobileViewport() && !isDesktopRuntime()
@@ -417,6 +428,10 @@ export const ModelSelector = forwardRef<ModelSelectorHandle, Props>(function Mod
   )
   const [open, setOpen] = useState(false)
   const [effortOpen, setEffortOpen] = useState(false)
+  // 快捷菜单里点「更多模型」后切到完整面板；每次重新打开回到快捷列表。
+  const [quickView, setQuickView] = useState<'quick' | 'all'>('quick')
+  const effortRowRef = useRef<HTMLButtonElement>(null)
+  const effortPopoverRef = useRef<HTMLDivElement>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [dropdownPosition, setDropdownPosition] = useState<DropdownPosition | null>(null)
   const ref = useRef<HTMLDivElement>(null)
@@ -458,6 +473,8 @@ export const ModelSelector = forwardRef<ModelSelectorHandle, Props>(function Mod
   const showStarPanel = isRuntimeScoped && !isMobileBrowser && runtimeChoices === undefined &&
     starProviderId !== null && starChatModels.length > 0 &&
     (lockedProviderId === undefined || lockedProviderId === starProviderId)
+  const useQuickMenu = quickMenu && isRuntimeScoped && !isMobileBrowser && runtimeChoices === undefined
+  const showQuickList = useQuickMenu && quickView === 'quick'
 
   useEffect(() => {
     if (
@@ -495,7 +512,7 @@ export const ModelSelector = forwardRef<ModelSelectorHandle, Props>(function Mod
   // this dropdown and a dialog it was opened inside.
   useDismissable({
     open,
-    refs: [ref, dropdownRef],
+    refs: [ref, dropdownRef, effortPopoverRef],
     onDismiss: closeSelector,
     stopEscapePropagation: true,
   })
@@ -507,14 +524,14 @@ export const ModelSelector = forwardRef<ModelSelectorHandle, Props>(function Mod
     const rect = anchor.getBoundingClientRect()
     const viewportWidth = window.innerWidth || document.documentElement.clientWidth
     const viewportHeight = window.innerHeight || document.documentElement.clientHeight
-    const width = Math.min(showStarPanel ? STAR_DROPDOWN_WIDTH : DROPDOWN_WIDTH, Math.max(0, viewportWidth - VIEWPORT_MARGIN * 2))
-    const preferredHeight = showStarPanel ? STAR_DROPDOWN_MAX_HEIGHT : DROPDOWN_MAX_HEIGHT
+    const width = Math.min(showQuickList ? QUICK_DROPDOWN_WIDTH : showStarPanel ? STAR_DROPDOWN_WIDTH : DROPDOWN_WIDTH, Math.max(0, viewportWidth - VIEWPORT_MARGIN * 2))
+    const preferredHeight = showQuickList ? QUICK_DROPDOWN_MAX_HEIGHT : showStarPanel ? STAR_DROPDOWN_MAX_HEIGHT : DROPDOWN_MAX_HEIGHT
 
     // On a composer the picker is centred, never hung off the trigger: across
     // the card, which is centred in the page, and down the window, so it gets
     // its full height wherever the card sits. Anchored to the trigger, the
     // home composer (just above the middle) left it a short, clipped strip.
-    const card = anchor.closest('.glass-panel--composer')
+    const card = showQuickList ? null : anchor.closest('.glass-panel--composer, [data-model-center-scope]')
     if (card) {
       const box = card.getBoundingClientRect()
       setDropdownPosition({
@@ -551,11 +568,13 @@ export const ModelSelector = forwardRef<ModelSelectorHandle, Props>(function Mod
       width,
       maxHeight,
     })
-  }, [showStarPanel])
+  }, [showQuickList, showStarPanel])
 
   useLayoutEffect(() => {
     if (!open) {
       setDropdownPosition(null)
+      setQuickView('quick')
+      if (quickMenu) setEffortOpen(false)
       return
     }
     updateDropdownPosition()
@@ -1086,6 +1105,129 @@ export const ModelSelector = forwardRef<ModelSelectorHandle, Props>(function Mod
     </>
   )
 
+  // Claude 桌面端的快捷模型菜单：推荐（预设）→ 收藏 → 其余，取前 4 个，
+  // 当前选中的模型总在列表里；数字键 1–4 直接选。
+  const quickRows = useMemo(() => {
+    if (!useQuickMenu) return []
+    const all = providerChoices
+      .filter(choice => lockedProviderId === undefined || choice.providerId === lockedProviderId)
+      .flatMap(choice => choice.models.map(model => ({ choice, model, key: `${choice.providerId ?? 'official'}:${model.id}` })))
+    const byKey = new Map(all.map(row => [row.key, row]))
+    const ordered: typeof all = []
+    const push = (row: (typeof all)[number] | undefined) => {
+      if (row && !ordered.includes(row)) ordered.push(row)
+    }
+    const preset = starRecommendedId && starProviderId !== null ? byKey.get(`${starProviderId}:${starRecommendedId}`) : undefined
+    push(preset)
+    for (const key of open ? readFavorites() : []) push(byKey.get(key))
+    for (const row of all) push(row)
+    const rows = ordered.slice(0, QUICK_MODEL_LIMIT)
+    const selectedKey = activeRuntimeSelection ? `${activeRuntimeSelection.providerId ?? 'official'}:${activeRuntimeSelection.modelId}` : null
+    const selected = selectedKey ? byKey.get(selectedKey) : undefined
+    if (selected && !rows.includes(selected)) rows[Math.min(rows.length, QUICK_MODEL_LIMIT) - 1] = selected
+    return rows.map(row => ({ ...row, preset: row === preset }))
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- favorites are re-read on open
+  }, [useQuickMenu, providerChoices, lockedProviderId, starRecommendedId, starProviderId, activeRuntimeSelection?.providerId, activeRuntimeSelection?.modelId, open])
+
+  const pickRuntimeModelRef = useRef(pickRuntimeModel)
+  pickRuntimeModelRef.current = pickRuntimeModel
+  useEffect(() => {
+    if (!open || !showQuickList) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      const target = event.target as HTMLElement | null
+      if (target && (target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return
+      const index = Number(event.key) - 1
+      const row = Number.isInteger(index) ? quickRows[index] : undefined
+      if (!row) return
+      event.preventDefault()
+      pickRuntimeModelRef.current(row.choice, row.model)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, showQuickList, quickRows])
+
+  const quickRowClass = 'flex h-8 w-full items-center gap-2 rounded-[var(--radius-sm)] px-2 text-left text-[13px] text-[var(--color-text-primary)] outline-none transition-colors hover:bg-[var(--color-surface-hover)] focus-visible:bg-[var(--color-surface-hover)]'
+  const quickContent = (
+    <div data-testid="model-quick-menu" className="flex flex-col overflow-y-auto p-1.5">
+      <div className="px-2 pb-1 pt-1 text-[12px] text-[var(--color-text-tertiary)]">{t('model.quickHeader')}</div>
+      {quickRows.length === 0 ? (
+        <div role="status" className="px-2 py-3 text-[12px] text-[var(--color-text-tertiary)]">{t('model.noMatches')}</div>
+      ) : quickRows.map((row, index) => {
+        const selected = activeRuntimeSelection?.providerId === row.choice.providerId && activeRuntimeSelection.modelId === row.model.id
+        return (
+          <button
+            key={row.key}
+            type="button"
+            data-testid="model-quick-row"
+            aria-current={selected || undefined}
+            onMouseEnter={() => setEffortOpen(false)}
+            onClick={() => pickRuntimeModel(row.choice, row.model)}
+            className={quickRowClass}
+          >
+            <span className="min-w-0 truncate">{row.model.name}</span>
+            {row.preset ? (
+              <span className="shrink-0 rounded-[6px] bg-[var(--color-surface-container-high)] px-1.5 text-[11px] leading-[18px] text-[var(--color-text-secondary)]">{t('model.quickPreset')}</span>
+            ) : null}
+            <span className="flex-1" />
+            {selected
+              ? <Check aria-hidden="true" size={16} strokeWidth={2} className="shrink-0 text-[var(--color-brand)]" />
+              : <span className="w-4 shrink-0 text-center text-[12px] tabular-nums text-[var(--color-text-tertiary)]">{index + 1}</span>}
+          </button>
+        )
+      })}
+      {showEffortPill && selectedRuntimeEffort ? (
+        <>
+          <div className="mx-2 my-1 h-px bg-[var(--color-border)]" aria-hidden="true" />
+          <button
+            ref={effortRowRef}
+            type="button"
+            data-testid="model-quick-effort"
+            aria-haspopup="dialog"
+            aria-expanded={effortOpen}
+            disabled={lockedProviderId !== undefined}
+            onClick={() => setEffortOpen(!effortOpen)}
+            onMouseEnter={() => setEffortOpen(true)}
+            className={`${quickRowClass} ${effortOpen ? 'bg-[var(--color-surface-hover)]' : ''} disabled:opacity-50`}
+          >
+            <span className="shrink-0">{t('model.effort')}</span>
+            <span className="flex-1" />
+            <span className="min-w-0 truncate text-[12px] text-[var(--color-text-tertiary)]">{effortLabels[selectedRuntimeEffort]}</span>
+            {selectedRuntimeEffort === 'max' ? <AlertTriangle aria-hidden="true" size={13} strokeWidth={2} className="shrink-0 text-[var(--color-warning)]" /> : null}
+            <ChevronRight aria-hidden="true" size={14} strokeWidth={2} className="shrink-0 text-[var(--color-text-tertiary)]" />
+          </button>
+        </>
+      ) : null}
+      <div className="mx-2 my-1 h-px bg-[var(--color-border)]" aria-hidden="true" />
+      <button
+        type="button"
+        data-testid="model-quick-more"
+        onMouseEnter={() => setEffortOpen(false)}
+        onClick={() => { setEffortOpen(false); setQuickView('all') }}
+        className={quickRowClass}
+      >
+        <span className="flex-1">{t('model.quickMore')}</span>
+        <ChevronRight aria-hidden="true" size={14} strokeWidth={2} className="shrink-0 text-[var(--color-text-tertiary)]" />
+      </button>
+      {showOpenAIFastMode ? (
+        <>
+          <div className="mx-2 my-1 h-px bg-[var(--color-border)]" aria-hidden="true" />
+          <div className="px-2 pb-0.5 pt-1 text-[12px] text-[var(--color-text-tertiary)]">{t('model.openAIFastMode')}</div>
+          <div className="px-2 py-1.5">
+            <Switch
+              size="sm"
+              checked={activeRuntimeSelection?.openAIFastMode === true}
+              onChange={handleOpenAIFastModeChange}
+              label={t('model.quickFastModeEnable')}
+              description={t('model.openAIFastModeDescription')}
+            />
+          </div>
+        </>
+      ) : null}
+    </div>
+  )
+  const panelContent = showQuickList ? quickContent : dropdownContent
+
   const dropdown = open && dropdownPosition
     ? isMobileBrowser ? (
       <MobileBottomSheet
@@ -1117,11 +1259,73 @@ export const ModelSelector = forwardRef<ModelSelectorHandle, Props>(function Mod
           ...(dropdownPosition.centered ? { height: 'fit-content', marginTop: 'auto', marginBottom: 'auto' } : {}),
         }}
       >
-        {dropdownContent}
+        {panelContent}
       </div>,
       document.body,
     )
     : null
+
+  const effortPopover = canEditRuntimeEffort && selectedRuntimeEffort ? (
+    <ReasoningEffortPopover
+      open={effortOpen && (!useQuickMenu || (open && showQuickList))}
+      anchorRef={useQuickMenu ? effortRowRef : effortButtonRef}
+      containerRef={effortPopoverRef}
+      placement={useQuickMenu ? 'left' : 'above'}
+      options={runtimeEffortOptions.map((option) => option.value)}
+      value={selectedRuntimeEffort}
+      labels={effortLabels}
+      ariaLabel={t('model.effort')}
+      footnote={starEffortFootnote}
+      warnings={useQuickMenu ? { max: t('model.effortMoreUsage') } : undefined}
+      recommended={selectedRuntimeModel?.defaultReasoningEffort
+        ?? (runtimeEffortOptions.some((option) => option.value === 'medium') ? 'medium' : undefined)}
+      onChange={handleRuntimeEffortSelect}
+      {...(showOpenAIFastMode && !useQuickMenu ? {
+        fastMode: activeRuntimeSelection?.openAIFastMode === true,
+        onFastModeChange: handleOpenAIFastModeChange,
+      } : {})}
+      onClose={() => setEffortOpen(false)}
+    />
+  ) : null
+
+  if (useQuickMenu) {
+    // 与 Claude 桌面端底栏一致：「Opus 5.5 最高 ⚠」一行字，无边框、无箭头。
+    return (
+      <div data-testid="model-selector-shell" className="relative min-w-0 shrink">
+        <div ref={ref} className="flex min-w-0">
+          <button
+            type="button"
+            data-testid="model-quick-trigger"
+            onClick={() => {
+              if (disabled) return
+              if (open) {
+                setOpen(false)
+                return
+              }
+              openSelector()
+            }}
+            disabled={disabled}
+            aria-haspopup="menu"
+            aria-expanded={open}
+            aria-label={ariaLabel ?? (selectedRuntimeEffort ? `${buttonModelLabel}, ${effortLabels[selectedRuntimeEffort]}` : buttonModelLabel)}
+            title={buttonProviderLabel ? `${buttonProviderLabel} · ${buttonModelLabel}` : buttonModelLabel}
+            className={`flex h-7 min-w-0 max-w-[260px] items-center gap-1.5 rounded-[var(--radius-sm)] px-2 text-[13px] outline-none transition-colors hover:bg-[var(--color-surface-hover)] focus-visible:ring-2 focus-visible:ring-[var(--color-border-focus)] disabled:cursor-not-allowed disabled:opacity-50 ${open ? 'bg-[var(--color-surface-hover)]' : ''}`}
+          >
+            <span className="min-w-0 truncate text-[var(--color-text-primary)]">{buttonModelLabel}</span>
+            {showEffortPill && selectedRuntimeEffort ? (
+              <span className={`shrink-0 ${selectedRuntimeEffort === 'max' || selectedRuntimeEffort === 'xhigh' ? 'text-[var(--color-brand)]' : 'text-[var(--color-text-tertiary)]'}`}>
+                {effortLabels[selectedRuntimeEffort]}
+              </span>
+            ) : null}
+            {selectedRuntimeEffort === 'max' ? <AlertTriangle aria-hidden="true" size={13} strokeWidth={2} className="shrink-0 text-[var(--color-warning)]" /> : null}
+            {needsProviderConfiguration ? <ArrowRight aria-hidden="true" size={12} strokeWidth={2} className="shrink-0 text-[var(--color-text-tertiary)]" /> : null}
+          </button>
+        </div>
+        {dropdown}
+        {effortPopover}
+      </div>
+    )
+  }
 
   return (
     <div
@@ -1214,25 +1418,7 @@ export const ModelSelector = forwardRef<ModelSelectorHandle, Props>(function Mod
         )}
       </div>
       {dropdown}
-      {canEditRuntimeEffort && selectedRuntimeEffort && (
-        <ReasoningEffortPopover
-          open={effortOpen}
-          anchorRef={effortButtonRef}
-          options={runtimeEffortOptions.map((option) => option.value)}
-          value={selectedRuntimeEffort}
-          labels={effortLabels}
-          ariaLabel={t('model.effort')}
-          footnote={starEffortFootnote}
-          recommended={selectedRuntimeModel?.defaultReasoningEffort
-            ?? (runtimeEffortOptions.some((option) => option.value === 'medium') ? 'medium' : undefined)}
-          onChange={handleRuntimeEffortSelect}
-          {...(showOpenAIFastMode ? {
-            fastMode: activeRuntimeSelection?.openAIFastMode === true,
-            onFastModeChange: handleOpenAIFastModeChange,
-          } : {})}
-          onClose={() => setEffortOpen(false)}
-        />
-      )}
+      {effortPopover}
     </div>
   )
 })

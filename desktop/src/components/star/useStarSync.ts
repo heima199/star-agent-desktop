@@ -3,6 +3,7 @@ import { isStarTaskActive, useStarStore } from '../../stores/starStore'
 
 const QUOTA_MS = 60_000
 const CATALOG_MS = 15 * 60_000
+const CATALOG_FOCUS_MIN_MS = 60_000
 const TASKS_ACTIVE_MS = 2_000
 const TASKS_IDLE_MS = 15_000
 
@@ -37,10 +38,18 @@ export function useStarSync(enabled: boolean): void {
     const catalogTimer = setInterval(() => {
       if (store().status?.signedIn) void store().loadCatalog(true)
     }, CATALOG_MS)
+    let lastCatalogFocusAt = Date.now()
     const onFocus = () => {
       void store().refreshStatus().then((status) => {
         // Only decides when the status at startup could not be read.
         store().promptStartupLogin(status)
+        // Models added or removed on the server show up on return, not only
+        // on the 15-minute timer; throttled so focus flapping stays cheap.
+        const now = Date.now()
+        if (status?.signedIn && now - lastCatalogFocusAt >= CATALOG_FOCUS_MIN_MS) {
+          lastCatalogFocusAt = now
+          void store().loadCatalog(true)
+        }
         return store().refreshQuota()
       })
     }

@@ -10,6 +10,7 @@ import { useUIStore, type SettingsTab } from '../../stores/uiStore'
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts'
 import { useElectronWindowDragRegions } from '../../hooks/useElectronWindowDragRegions'
 import { useSidebarResize } from '../../hooks/useSidebarResize'
+import { useModelListAutoRefresh } from '../../hooks/useModelListAutoRefresh'
 import {
   H5ConnectionRequiredError,
   initializeDesktopServerUrl,
@@ -42,6 +43,8 @@ import { useStarSync } from '../star/useStarSync'
 
 export function AppShell() {
   const fetchSettings = useSettingsStore((s) => s.fetchAll)
+  const refreshModels = useSettingsStore((s) => s.refreshModels)
+  useModelListAutoRefresh(refreshModels)
   const sidebarOpen = useUIStore((s) => s.sidebarOpen)
   const [ready, setReady] = useState(false)
   useScheduledTasksSync(ready)

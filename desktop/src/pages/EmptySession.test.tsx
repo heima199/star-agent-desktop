@@ -382,46 +382,76 @@ describe('EmptySession', () => {
       useStarStore.setState({ mascotEnabled: before })
     }
   })
-  it('drops a starter into the draft and keeps what was already typed', async () => {
-    // The upstream starter row is the Code mode home; Work / Design / Chat show the STAR starter.
-    useStarStore.setState({ mode: 'code' })
+  // Claude 桌面端首页：中部是「连接 GitHub / 选择工作文件夹 / 更多」三行卡片，
+  // 展开「更多」后在下方显示工作场景标签与推荐提示词（NewSessionStarter / StarStarter）。
+  it('puts the GitHub check-fix prompt in the draft from the start card', async () => {
     render(<EmptySession />)
 
-    const starters = screen.getByRole('group', { name: 'Suggestions' })
-    fireEvent.click(within(starters).getByRole('button', { name: 'Fix the failing tests' }))
-    await waitFor(() => expect(getComposerText()).toBe('Fix the failing tests'))
+    const cards = screen.getByTestId('empty-start-cards')
+    expect(within(cards).queryByTestId('empty-env-card')).not.toBeInTheDocument()
+    expect(within(cards).getByTestId('empty-pick-folder')).toHaveTextContent('Choose a working folder')
+    expect(screen.queryByRole('group', { name: 'Suggestions' })).not.toBeInTheDocument()
 
-    // A second pick appends on a new line rather than replacing the draft.
-    fireEvent.click(within(starters).getByRole('button', { name: 'Build a new feature' }))
-    await waitFor(() => expect(getComposerText()).toBe('Fix the failing tests\nBuild a new feature'))
+    fireEvent.click(within(cards).getByTestId('empty-connect-github'))
+    await waitFor(() => expect(getComposerText()).toMatch(/^Use the gh CLI to check my GitHub login/))
   })
 
-  // 点击插件没反应: the tray icons are buttons that put their command in the draft.
-  it('puts a tray plugin’s command at the start of the draft and keeps the rest', async () => {
-    useStarStore.setState({
-      status: {
-        configured: true,
-        baseUrl: 'https://star.example.test',
-        signedIn: true,
-        user: null,
-        provider: { id: null, active: false, relayReady: false, mainModel: null },
-        catalog: { fetchedAt: null, chatModels: 0, imageModels: 0, videoModels: 0 },
-        starWorkSignInAvailable: false,
-      },
-    })
+  it('collapses work scenarios under the More row in the start card and expands them on click', async () => {
+    render(<EmptySession />)
+
+    const cards = screen.getByTestId('empty-start-cards')
+    const moreBtn = within(cards).getByTestId('empty-more-scenarios')
+    expect(moreBtn).toHaveAttribute('aria-expanded', 'false')
+    expect(moreBtn).toHaveTextContent('More')
+    expect(screen.queryByTestId('empty-session-claude-starter')).not.toBeInTheDocument()
+
+    // Expand via the "More" row inside the start card.
+    fireEvent.click(moreBtn)
+    expect(moreBtn).toHaveAttribute('aria-expanded', 'true')
+
+    const starter = screen.getByTestId('empty-session-claude-starter')
+    const starStarter = within(starter).getByTestId('star-starter')
+    expect(within(starStarter).getByRole('tab', { name: '推荐' })).toHaveAttribute('aria-selected', 'true')
+    expect(within(starStarter).getByRole('tab', { name: '专业研究' })).toBeInTheDocument()
+    expect(within(starStarter).getByRole('tab', { name: '文档' })).toBeInTheDocument()
+
+    // Expanded panel sits below the start cards and above the bottom composer.
+    const composerShell = screen.getByTestId('empty-session-composer-shell')
+    expect(cards.compareDocumentPosition(starter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(starter.compareDocumentPosition(composerShell) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    fireEvent.click(within(starStarter).getByRole('tab', { name: '文档' }))
+    fireEvent.click(within(starStarter).getByRole('button', { name: /项目立项申请书/ }))
+    await waitFor(() => expect(getComposerText()).toContain('项目立项申请书'))
+
+    // Clicking "More" again collapses the panel back into the card.
+    fireEvent.click(moreBtn)
+    expect(moreBtn).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByTestId('empty-session-claude-starter')).not.toBeInTheDocument()
+  })
+
+  it('hides the idle Create button in the composer so creation is dispatched by the agent', () => {
+    const prevStatus = useStarStore.getState().status
     try {
+      useStarStore.setState({
+        status: { configured: true, signedIn: true, baseUrl: 'https://apisaas.spkx.cn', balance: 100, user: null } as unknown as typeof prevStatus,
+      })
       render(<EmptySession />)
-
-      setComposerText('find the latest results', 23)
-      fireEvent.click(screen.getByTestId('tray-plugin-star-research'))
-      await waitFor(() => expect(getComposerText()).toBe('/star-web-search find the latest results'))
-
-      // Another plugin swaps the command instead of stacking a second one.
-      fireEvent.click(screen.getByTestId('tray-plugin-star-lab'))
-      await waitFor(() => expect(getComposerText()).toBe('/star-capability-test find the latest results'))
+      expect(screen.queryByTestId('star-create-button')).not.toBeInTheDocument()
     } finally {
-      useStarStore.setState({ status: null })
+      useStarStore.setState({ status: prevStatus })
     }
+  })
+
+  it('replaces the STAR tray with the footer: environment and location left, model and permission right', () => {
+    render(<EmptySession />)
+
+    const footer = screen.getByTestId('empty-session-footer')
+    expect(screen.queryByTestId('tray-plugin-star-research')).not.toBeInTheDocument()
+    expect(within(footer).getByTestId('empty-env-footer')).toHaveTextContent('This computer')
+    expect(footer).toContainElement(screen.getByTestId('empty-session-footer-location'))
+    expect(footer).toContainElement(screen.getByTestId('model-selector'))
+    expect(footer).toContainElement(screen.getByTestId('permission-mode-selector'))
   })
 
   // STAR-only: models come with the STAR account, so a missing credential is a sign-in.
@@ -893,7 +923,7 @@ describe('EmptySession', () => {
   // toolbar's pill: two "select project" controls for one draft. The pill is
   // the only one now. It sits first in the tray, and the card itself stays a
   // single rounded block.
-  it('puts the one run-location pill in the STAR tray under the composer', async () => {
+  it('puts the one run-location pill in the footer under the composer', async () => {
     render(<EmptySession />)
 
     const panel = screen.getByTestId('empty-session-composer-panel')
@@ -906,25 +936,23 @@ describe('EmptySession', () => {
 
     const pill = await screen.findByRole('button', { name: 'Location: project / main' })
     expect(screen.getAllByRole('button', { name: /^Location/ })).toHaveLength(1)
-    expect(screen.getByTestId('star-composer-tray-location')).toContainElement(pill)
+    expect(screen.getByTestId('empty-session-footer-location')).toContainElement(pill)
     expect(panel).not.toContainElement(pill)
     expect(pill).toHaveClass('h-7')
   })
 
-  // The lean mode leaves the STAR plugins out but keeps the tray, so the pill
-  // neither moves nor re-reads the repository when the mode changes.
-  it('keeps the run-location pill in the tray, without the plugins, in the lean mode', async () => {
+  // The footer stays in the lean mode too, so the pill neither moves nor
+  // re-reads the repository when the mode changes.
+  it('keeps the run-location pill in the footer in the lean mode', async () => {
     useSettingsStore.setState({ leanModeEnabled: true })
     render(<EmptySession />)
     await pickProject()
     const pill = await screen.findByRole('button', { name: 'Location: project / main' })
-    expect(screen.getByRole('button', { name: /^STAR 绘图/ })).toBeInTheDocument()
 
     chooseMode('Lean')
 
-    expect(screen.queryByRole('button', { name: /^STAR 绘图/ })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Location: project / main' })).toBe(pill)
-    expect(screen.getByTestId('star-composer-tray-location')).toContainElement(pill)
+    expect(screen.getByTestId('empty-session-footer-location')).toContainElement(pill)
     expect(mocks.getRepositoryContext).toHaveBeenCalledTimes(1)
   })
 
@@ -1976,12 +2004,15 @@ describe('EmptySession', () => {
     expect(leading).toHaveClass('min-w-0', 'shrink')
     expect(trailing).toHaveClass('shrink-0')
     expect(trailing).not.toHaveClass('min-w-max')
-    // The permission glyph leads the trailing group; the usage ring is not on a draft.
-    expect(trailing.firstElementChild).toContainElement(screen.getByRole('button', { name: /^Permission mode/ }))
-    // The trigger is at the card's right: its menu opens leftwards, inside the card.
+    // Claude-desktop layout: the card's toolbar keeps only the send button on
+    // the right; model and permission sit in the footer under the card.
+    const permission = screen.getByRole('button', { name: /^Permission mode/ })
+    expect(trailing).not.toContainElement(permission)
+    expect(leading).not.toContainElement(permission)
+    expect(screen.getByTestId('empty-session-footer')).toContainElement(permission)
+    // The trigger is at the page's right: its menu opens leftwards.
     expect(screen.getByTestId('permission-mode-selector')).toHaveAttribute('data-menu-align', 'right')
     expect(screen.queryByTestId('context-usage-indicator')).not.toBeInTheDocument()
-    expect(leading).not.toContainElement(screen.getByRole('button', { name: /^Permission mode/ }))
   })
 
   // A phone keeps the row it always had; its mode lives in the "+" sheet.
@@ -2918,14 +2949,15 @@ describe('EmptySession', () => {
       mocks.isTauriRuntime = true
     })
 
-    it.each([false, true])('puts the send button right after the model picker (lean mode enabled: %s)', (leanModeEnabled) => {
+    it.each([false, true])('ends the toolbar with the send button, no microphone (lean mode enabled: %s)', (leanModeEnabled) => {
       useSettingsStore.setState({ leanModeEnabled })
       render(<EmptySession />)
 
       expect(screen.queryByTestId('voice-input')).toBeNull()
       expect(screen.queryByTestId('voice-recording-bar')).toBeNull()
       expect(screen.queryByRole('button', { name: /Dictate|microphone/i })).toBeNull()
-      expect(screen.getByTestId('model-selector').nextElementSibling).toBe(screen.getByRole('button', { name: 'Run' }))
+      expect(screen.getByTestId('empty-session-toolbar-trailing').lastElementChild).toBe(screen.getByRole('button', { name: 'Run' }))
+      expect(screen.getByTestId('empty-session-footer')).toContainElement(screen.getByTestId('model-selector'))
       expect(screen.getByTestId('empty-session-toolbar-leading')).toBeVisible()
       expect(screen.getByTestId('empty-session-toolbar-trailing')).toBeVisible()
     })

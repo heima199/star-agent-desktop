@@ -75,7 +75,8 @@ type Props = {
    * other, plan mode included: the default stays out of the way, and a
    * departure from it is named.
    */
-  trigger?: 'chip' | 'elevatedOnly' | 'quiet'
+  /** `text`：Claude 桌面端底栏的纯文字（如「自动」），不带圆点和箭头。 */
+  trigger?: 'chip' | 'elevatedOnly' | 'quiet' | 'text'
   menuPlacement?: 'top' | 'bottom'
   /**
    * Which trigger edge the desktop menu lines up with. `right` keeps it inside
@@ -183,12 +184,15 @@ export const PermissionModeSelector = forwardRef<PermissionModeSelectorHandle, P
   // to the 44px touch target.
   // Plan mode shares the default's green dot but is not the default: it stops
   // the agent from editing, so it is named rather than reduced to a glyph.
-  const glyphOnly = compact || (trigger === 'quiet' && currentMode === 'default')
+  const textOnly = trigger === 'text' && !isMobile
+  const glyphOnly = !textOnly && (compact || (trigger === 'quiet' && currentMode === 'default'))
   const compactButtonClass = glyphOnly
     ? isMobile
       ? 'h-11 w-11 justify-center rounded-[var(--radius-md)] p-0'
       : 'h-7 w-7 justify-center rounded-[var(--radius-sm)] p-0'
-    : 'h-7 gap-1.5 rounded-[var(--radius-sm)] px-2 text-xs'
+    : textOnly
+      ? 'h-7 rounded-[var(--radius-sm)] px-2 text-[13px]'
+      : 'h-7 gap-1.5 rounded-[var(--radius-sm)] px-2 text-xs'
   const TriggerIcon = MODE_ICONS[currentMode]
   const menuPlacementClass = menuPlacement === 'bottom'
     ? 'top-full mt-2'
@@ -319,12 +323,14 @@ export const PermissionModeSelector = forwardRef<PermissionModeSelectorHandle, P
         // Without these the label wrapped to two lines and grew the whole row.
         className={`flex shrink-0 items-center whitespace-nowrap text-[var(--color-text-secondary)] transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-border-focus)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)] ${open ? 'bg-[var(--color-surface-hover)] text-[var(--color-text-primary)]' : ''} ${compactButtonClass}`}
       >
-        {glyphOnly ? (
+        {textOnly ? (
+          <span>{MODE_LABELS[currentMode]}</span>
+        ) : glyphOnly ? (
           <TriggerIcon data-mode-icon={currentMode} aria-hidden="true" size={isMobile ? 18 : 14} strokeWidth={1.75} />
         ) : (
           <StatusDot tone={MODE_DOT_TONE[currentMode]} data-testid="permission-mode-dot" />
         )}
-        {!glyphOnly && (
+        {!glyphOnly && !textOnly && (
           <>
             <span>{MODE_LABELS[currentMode]}</span>
             <ChevronDown aria-hidden="true" size={12} strokeWidth={2} className="text-[var(--color-text-tertiary)]" />

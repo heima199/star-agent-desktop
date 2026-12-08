@@ -2,6 +2,8 @@ import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import {
   Blocks,
   Briefcase,
+  Copy,
+  Package,
   CalendarClock,
   Code2,
   Ellipsis,
@@ -56,11 +58,13 @@ const AD_ICONS: Record<string, LucideIcon> = { code: Code2, briefcase: Briefcase
  * The mode-specific part of the sidebar (Work / Code / Design), with
  * 更多 and the operator's 推荐 entries below it.
  */
-export function StarSidebarNav({ Item, collapsed, activeTabId, onNewSession, modKey, newSessionLabel, newTaskLabel, extensionsLabel, scheduledLabel }: {
+export function StarSidebarNav({ Item, collapsed, activeTabId, onNewSession, onNewProject, modKey, newSessionLabel, newTaskLabel, extensionsLabel, scheduledLabel }: {
   Item: ComponentType<NavItemProps>
   collapsed: boolean
   activeTabId: string | null
   onNewSession: () => void
+  /** 「项目」入口：新建一个项目（选文件夹并命名）。 */
+  onNewProject?: () => void
   modKey: string
   /** Work mode names the item a task (Kimi Work style); the other modes keep the session wording. */
   newSessionLabel: string
@@ -81,9 +85,12 @@ export function StarSidebarNav({ Item, collapsed, activeTabId, onNewSession, mod
 
   const studioBadge = running > 0 ? <span className="rounded-full bg-[var(--color-brand)] px-1.5 text-[11px] font-semibold leading-4 text-[var(--color-on-primary)]">{running}</span> : undefined
   const entries: Record<string, Entry> = {
-    newTask: { key: 'newTask', label: mode === 'work' ? newTaskLabel : newSessionLabel, icon: Plus, run: onNewSession, shortcut: `${modKey}N` },
+    newTask: { key: 'newTask', label: mode === 'design' ? newSessionLabel : newTaskLabel, icon: Plus, run: onNewSession, shortcut: `${modKey}N` },
     // Search sits in the list, under 新建任务 (Claude-desktop style).
     search: { key: 'search', label: '搜索', icon: Search, run: () => useUIStore.getState().openModal('globalSearch'), shortcut: `${modKey}K` },
+    // 与 Claude 桌面端一致：项目（测试版）与 Artifacts 两行。
+    projects: { key: 'projects', label: '项目', icon: Package, run: () => onNewProject?.(), badge: <span className="rounded-[6px] bg-[var(--color-surface-container-high)] px-1.5 text-[11px] font-normal leading-[18px] text-[var(--color-text-secondary)]">测试版</span> },
+    artifacts: { key: 'artifacts', label: 'Artifacts', icon: Copy, ...page('files') },
     newDesign: { key: 'newDesign', label: '新建设计', icon: Plus, ...page('design') },
     board: { key: 'board', label: '看板', icon: Kanban, ...page('board') },
     // One 插件 page in every mode: STAR 首推, the connector catalog and skills.
@@ -106,12 +113,12 @@ export function StarSidebarNav({ Item, collapsed, activeTabId, onNewSession, mod
   const MODE_ITEMS: Record<typeof mode, string[]> = {
     // 看板 and 记忆图谱 live under 更多 (2026-12) so the top stays short.
     // 定时任务 and 我的文件 joined them under 更多 with the Claude-desktop layout.
-    work: ['newTask', 'search', 'plugins'],
-    code: ['newTask', 'search', 'plugins'],
+    work: ['newTask', 'search', 'projects', 'artifacts', 'plugins'],
+    code: ['newTask', 'search', 'projects', 'artifacts', 'plugins'],
     design: ['newDesign', 'studio', 'library', 'plugins', 'memory'],
   }
   const primary = MODE_ITEMS[mode].map(key => entries[key]!)
-  const moreKeys = ['scheduled', 'files', 'board', 'memory', 'studio', 'kb', 'distribution'].filter(key => !MODE_ITEMS[mode].includes(key))
+  const moreKeys = ['scheduled', ...(MODE_ITEMS[mode].includes('artifacts') ? [] : ['files']), 'board', 'memory', 'studio', 'kb', 'distribution'].filter(key => !MODE_ITEMS[mode].includes(key))
   // 推荐 entries open in a tab of the app, one per entry, instead of the system browser.
   const ads: Entry[] = (config?.ads.icons ?? []).map((ad, index) => {
     const tabId = starWebTabId(ad.name, ad.url)

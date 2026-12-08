@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Check } from 'lucide-react'
+import { AlertTriangle, Check } from 'lucide-react'
 
 import { useDismissable } from '@/hooks/useDismissable'
 import { useTranslation } from '../../i18n'
@@ -23,6 +23,12 @@ type Props = {
   footnote?: string
   /** 标「推荐」的档位：模型自己的默认档。 */
   recommended?: ReasoningEffortLevel
+  /** 外部拿到弹层节点（例如父级菜单把它算作「菜单内」，点它不收起）。 */
+  containerRef?: React.RefObject<HTMLDivElement>
+  /** `above`：在触发器上方右对齐（默认）；`left`：作为子菜单贴在触发行左侧、底边对齐。 */
+  placement?: 'above' | 'left'
+  /** 档位旁的黄色提示，例如最高档「更多用量」。 */
+  warnings?: Partial<Record<ReasoningEffortLevel, string>>
 }
 
 type PopoverPosition = {
@@ -30,6 +36,8 @@ type PopoverPosition = {
   left: number
   width: number
 }
+
+const SUBMENU_WIDTH = 380
 
 const POPOVER_WIDTH = 300
 const VIEWPORT_MARGIN = 16
@@ -48,12 +56,16 @@ export function ReasoningEffortPopover({
   ariaLabel,
   footnote,
   recommended,
+  containerRef,
+  placement = 'above',
+  warnings,
 }: Props) {
   const t = useTranslation()
   // The default used to be a hardcoded Chinese literal, so a caller that left
   // `ariaLabel` off announced the slider in Chinese under every locale.
   const label = ariaLabel ?? t('model.effort')
-  const popoverRef = useRef<HTMLDivElement>(null)
+  const ownPopoverRef = useRef<HTMLDivElement>(null)
+  const popoverRef = containerRef ?? ownPopoverRef
   const [position, setPosition] = useState<PopoverPosition | null>(null)
   const selectedIndex = Math.max(0, options.indexOf(value))
   const maxIndex = Math.max(0, options.length - 1)
@@ -67,6 +79,17 @@ export function ReasoningEffortPopover({
     const updatePosition = () => {
       const rect = anchorRef.current?.getBoundingClientRect()
       const viewportWidth = window.innerWidth || document.documentElement.clientWidth
+      if (placement === 'left' && rect) {
+        // 子菜单：贴在父菜单左侧（父菜单边框外 6px），底边与触发行对齐。
+        const menu = anchorRef.current?.closest('[data-testid="model-selector-dropdown"]')?.getBoundingClientRect() ?? rect
+        const width = Math.min(SUBMENU_WIDTH, Math.max(160, menu.left - VIEWPORT_MARGIN - 6))
+        setPosition({
+          bottom: Math.max(VIEWPORT_MARGIN, window.innerHeight - rect.bottom - 6),
+          left: Math.max(VIEWPORT_MARGIN, menu.left - 6 - width),
+          width,
+        })
+        return
+      }
       const width = Math.min(POPOVER_WIDTH, viewportWidth - VIEWPORT_MARGIN * 2)
       const anchorRight = rect?.right ?? viewportWidth - VIEWPORT_MARGIN
       const anchorTop = rect?.top ?? window.innerHeight / 2
@@ -88,7 +111,7 @@ export function ReasoningEffortPopover({
       window.removeEventListener('resize', updatePosition)
       window.removeEventListener('scroll', updatePosition, true)
     }
-  }, [anchorRef, open])
+  }, [anchorRef, open, placement])
 
   // Escape is deliberately left to the slider's own key handler below, which
   // also returns focus to the anchor; letting the hook handle it too would fire
@@ -170,6 +193,11 @@ export function ReasoningEffortPopover({
               className={`flex h-8 cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-2 text-[13px] text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-surface-hover)] ${selected ? 'font-medium' : ''}`}
             >
               <span className="min-w-0 truncate">{labels[option]}</span>
+              {warnings?.[option] ? (
+                <span data-testid="reasoning-effort-warning" className="inline-flex shrink-0 items-center gap-1 rounded-[6px] bg-[var(--color-warning-container)] px-1.5 py-px text-[11px] font-normal text-[var(--color-warning)]">
+                  <AlertTriangle size={11} strokeWidth={2} aria-hidden="true" />{warnings[option]}
+                </span>
+              ) : null}
               {option === recommended ? (
                 <span data-testid="reasoning-effort-recommended" className="shrink-0 rounded-full bg-[var(--color-surface-container-high)] px-1.5 py-px text-[11px] font-normal text-[var(--color-text-secondary)]">
                   {t('model.effortRecommended')}

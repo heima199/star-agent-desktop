@@ -51,9 +51,8 @@ describe('StarSidebarNav', () => {
     fireEvent.click(screen.getByRole('button', { name: '更多' }))
 
     const shown = labels()
-    // 项目: a task's folder is picked under the composer instead. 灵感社区 is
-    // retired, and 日历 is the 日历 view of 定时任务 (2026-12).
-    for (const gone of ['远程控制', '应用', 'AI 画布', '意见反馈', '运行时', '开一个自己的AI站', '项目', '灵感社区', '日历']) {
+    // 灵感社区 is retired, and 日历 is the 日历 view of 定时任务 (2026-12).
+    for (const gone of ['远程控制', '应用', 'AI 画布', '意见反馈', '运行时', '开一个自己的AI站', '灵感社区', '日历']) {
       expect(shown).not.toContain(gone)
     }
     expect(shown).toContain('记忆图谱')
@@ -61,16 +60,20 @@ describe('StarSidebarNav', () => {
     expect(shown).toContain('定时任务')
   })
 
-  it.each<StarMode>(['work', 'code'])('leads with 新建 / 搜索 / 插件 and keeps the rest under 更多 in %s mode (Claude-desktop layout)', (mode) => {
+  // Claude 桌面端：新建 / 搜索 / 项目（测试版）/ Artifacts / 插件，其余收在 更多 里。
+  // Artifacts 打开的就是「我的文件」页，所以 更多 里不再重复一行 我的文件。
+  it.each<StarMode>(['work', 'code'])('leads with 新建 / 搜索 / 项目 / Artifacts / 插件 and keeps the rest under 更多 in %s mode (Claude-desktop layout)', (mode) => {
     renderNav(mode)
-    expect(labels().slice(0, 3)).toEqual([mode === 'work' ? '新建任务' : expect.any(String), '搜索', expect.any(String)])
-    for (const label of ['定时任务', '我的文件']) expect(labels()).not.toContain(label)
+    expect(labels().slice(0, 5)).toEqual(['新建任务', '搜索', '项目', 'Artifacts', '插件'])
+    expect(labels()).not.toContain('定时任务')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Artifacts' }))
+    expect(pageMocks.openStarPage).toHaveBeenLastCalledWith('files')
 
     fireEvent.click(screen.getByRole('button', { name: '更多' }))
     const shown = labels()
-    expect(shown.indexOf('我的文件')).toBe(shown.indexOf('定时任务') + 1)
-    fireEvent.click(screen.getByRole('button', { name: '我的文件' }))
-    expect(pageMocks.openStarPage).toHaveBeenLastCalledWith('files')
+    expect(shown).toContain('定时任务')
+    expect(shown).not.toContain('我的文件')
   })
 
   it.each<StarMode>(['work', 'code'])('keeps 看板 and 记忆图谱 under 更多 in %s mode', (mode) => {

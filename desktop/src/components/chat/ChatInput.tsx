@@ -1949,10 +1949,8 @@ export function ChatInput({ variant = 'default', compact = false, sessionId, vis
                     <AgentTeamChip touch={isMobileComposer} onRemove={capabilityMenu.disarmAgentTeam} />
                   ) : null}
 
-                  {/* The idle 「创作」 entry stays on the new-session page; here the
-                      control only appears for a creation armed for this chat
-                      (carried from the draft or a starter), so it can still
-                      be seen, tuned and taken off. */}
+                  {/* 空闲态不显示「创作」按钮，生图/视频在 Agent 对话中自动调度；
+                      仅当已进入创作态时显示标签以便查看、调参或取消。 */}
                   {activeTabId && !isLean && starCreateArmed ? (
                     <StarCreateControl slot={activeTabId} touch={isMobileComposer} disabled={composerDisabled} />
                   ) : null}

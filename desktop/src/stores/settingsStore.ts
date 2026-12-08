@@ -110,6 +110,8 @@ type SettingsStore = {
   appModeRequiresRestart: boolean
 
   fetchAll: () => Promise<void>
+  /** 只重拉模型列表，不动其余设置；给定时/聚焦刷新用。 */
+  refreshModels: () => Promise<void>
   fetchH5Access: () => Promise<void>
   setPermissionMode: (mode: PermissionMode) => Promise<void>
   setModel: (modelId: string) => Promise<void>
@@ -266,6 +268,20 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
     const level = normalizeAppZoomLevel(zoom)
     set({ uiZoom: level })
     void applyAppZoomLevel(level)
+  },
+
+  refreshModels: async () => {
+    // 只取模型列表：其余设置由 fetchAll 负责，这里不碰，避免定时刷新把
+    // 用户正在编辑的偏好覆盖掉，也避免频繁触发 isLoading 让界面闪一下。
+    try {
+      const modelsRes = await modelsApi.list()
+      set({
+        availableModels: modelsRes.models ?? [],
+        activeProviderName: modelsRes.provider?.name ?? null,
+      })
+    } catch {
+      // 拉取失败就保留上一次的结果，不把列表清空。
+    }
   },
 
   fetchAll: async () => {

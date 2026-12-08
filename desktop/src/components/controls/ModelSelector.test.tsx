@@ -1213,7 +1213,7 @@ describe('ModelSelector', () => {
     })
 
     render(<ModelSelector runtimeKey="fast-session" />)
-    await clickByRole('推理强度: 高')
+    await clickByRole('思考强度: 高')
     const fast = screen.getByRole('switch', { name: 'Fast 模式' })
     expect(fast).not.toBeChecked()
     expect(screen.getByText(/1.5/)).toBeInTheDocument()
@@ -1222,12 +1222,12 @@ describe('ModelSelector', () => {
     expect(setSessionRuntime).toHaveBeenLastCalledWith('fast-session', {
       providerId: OPENAI_OFFICIAL_PROVIDER_ID, modelId: 'gpt-6-sol', effortLevel: 'high', openAIFastMode: true,
     })
-    fireEvent.keyDown(screen.getByRole('slider', { name: '推理强度' }), { key: 'ArrowLeft' })
+    fireEvent.keyDown(screen.getByRole('slider', { name: '思考强度' }), { key: 'ArrowLeft' })
     expect(useSessionRuntimeStore.getState().selections['fast-session']).toMatchObject({ effortLevel: 'medium', openAIFastMode: true })
     await clickByRole(/GPT-6-Sol/i)
     await clickByRole(/GPT-6-Luna/i)
     expect(useSessionRuntimeStore.getState().selections['fast-session']).toMatchObject({ modelId: 'gpt-6-luna', openAIFastMode: true })
-    await clickByRole('推理强度: 中 · Fast 模式')
+    await clickByRole('思考强度: 中等 · Fast 模式')
     fireEvent.click(screen.getByRole('switch', { name: 'Fast 模式' }))
     expect(useSessionRuntimeStore.getState().selections['fast-session']).toMatchObject({ openAIFastMode: false })
     expect(setSessionRuntime).toHaveBeenLastCalledWith('fast-session', expect.objectContaining({ openAIFastMode: false }))

@@ -15,11 +15,14 @@ import {
   type SelectionMenuPlacement,
   useSelectionMenuPlacementStore,
 } from '@/stores/selectionMenuPlacementStore'
+import { type HomeLayout, useHomeLayoutStore } from '@/stores/homeLayoutStore'
 
 export function ChatAppearanceSettings() {
   const t = useTranslation()
   const { appearance, setAppearance, resetAppearance } = useChatAppearanceStore()
   const { placement, setPlacement } = useSelectionMenuPlacementStore()
+  const homeLayout = useHomeLayoutStore((state) => state.layout)
+  const setHomeLayout = useHomeLayoutStore((state) => state.setLayout)
   const sizeId = useId()
   const previewId = useId()
 
@@ -76,6 +79,21 @@ export function ChatAppearanceSettings() {
               { value: 'standard', label: t('settings.chatAppearance.widthStandard') },
               { value: 'wide', label: t('settings.chatAppearance.widthWide') },
               { value: 'full', label: t('settings.chatAppearance.widthFull') },
+            ]}
+          />
+        </SettingsRow>
+        <SettingsRow
+          title={t('settings.chatAppearance.homeLayout')}
+          description={t('settings.chatAppearance.homeLayoutHint')}
+        >
+          <SegmentedControl<HomeLayout>
+            label={t('settings.chatAppearance.homeLayout')}
+            size="sm"
+            value={homeLayout}
+            onChange={setHomeLayout}
+            items={[
+              { value: 'claude', label: t('settings.chatAppearance.homeLayoutClaude') },
+              { value: 'classic', label: t('settings.chatAppearance.homeLayoutClassic') },
             ]}
           />
         </SettingsRow>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
+  ChevronDown,
   ChevronRight,
   FlaskConical,
   Fuel,
@@ -130,10 +131,12 @@ export function StarAccountDock({ collapsed, version }: { collapsed: boolean; ve
         {collapsedUpdateDot}
         {!collapsed && (
           <>
-            {/* No user name at the foot (2026-12): the avatar and the plan say enough; the menu names the account. */}
-            <span className="min-w-0 shrink-0 truncate rounded-[var(--radius-xs)] bg-[var(--color-surface-container-high)] px-1.5 py-[1px] text-[11px] text-[var(--color-text-secondary)]">
-              {sessionExpired ? '登录已失效' : quota?.planName ?? '…'}
+            {/* 与 Claude 桌面端一致（2026-12-06 用户要求）：头像 + 名称 · 套餐，右侧下拉箭头。 */}
+            <span className="flex min-w-0 flex-1 items-baseline gap-1 text-[13px] leading-5">
+              <span className="min-w-0 truncate font-medium text-[var(--color-text-primary)]">{name}</span>
+              <span className="shrink-0 truncate text-[12px] text-[var(--color-text-tertiary)]">· {sessionExpired ? '登录已失效' : quota?.planName ?? '…'}</span>
             </span>
+            <ChevronDown size={14} strokeWidth={1.75} className="shrink-0 text-[var(--color-text-tertiary)]" aria-hidden="true" />
           </>
         )}
       </button>

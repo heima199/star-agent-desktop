@@ -2,11 +2,14 @@ import type { AgentProfile } from '@/types/session'
 import { AgentProfileControl, type AgentProfileControlHandle } from '@/components/chat/AgentProfileControl'
 import { isLeanSlashCommand, isUnsupportedLeanSlashInput } from '@/lib/agentProfile'
 import { isComposerReferenceVisible, isComposerSlashCommandVisible } from '@/lib/composerCapabilityVisibility'
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useDismissable } from '@/hooks/useDismissable'
 import { ArrowUp, Cpu, Feather, Plus, ShieldCheck } from 'lucide-react'
 import { BrandSeal } from '@/components/composite/BrandSeal'
+import { EmptySessionStartCards, EnvironmentMenu } from '@/components/layout/EmptySessionStartCards'
 import { NewSessionStarter } from '@/components/layout/NewSessionStarter'
+import { useHomeLayoutStore } from '@/stores/homeLayoutStore'
+import { getDesktopHost } from '@/lib/desktopHost'
 import { projectTitle } from '@/components/layout/sidebarTaskGroups'
 import { useStarStore } from '@/stores/starStore'
 import { useModelPolicy } from '@/lib/modelPolicy'
@@ -334,6 +337,11 @@ export function EmptySession({ initialWorkDir = '', visible = true, draftRevisio
 
   const draftModelLabel = draftRuntimeSelection?.modelId ?? currentModel?.name ?? currentModel?.id
   const isMobileComposer = useMobileViewport() && !isDesktopRuntime()
+  // 设置 › 聊天外观 › 首页样式：「经典版」是之前的 PRIVO 首页（工具栏 + STAR 托盘 + 推荐建议）。
+  // A phone keeps its own layout either way.
+  const homeLayout = useHomeLayoutStore((state) => state.layout)
+  const classicHome = homeLayout === 'classic' && !isMobileComposer
+  const [moreScenariosOpen, setMoreScenariosOpen] = useState(false)
   // Picking the Agent mode is a row of the "+" menu (the phone's "+" sheet opens
   // its own sheet from a row); the toolbar only marks a lean draft.
   const changeAgentProfile = (profile: AgentProfile) => {
@@ -1189,7 +1197,7 @@ export function EmptySession({ initialWorkDir = '', visible = true, draftRevisio
       ref={permissionSelectorRef}
       workDir={workDir}
       compact={isMobileComposer}
-      trigger={isMobileComposer ? 'elevatedOnly' : 'quiet'}
+      trigger={isMobileComposer ? 'elevatedOnly' : classicHome ? 'quiet' : 'text'}
       // On the desktop the trigger sits at the right of the card: a menu that
       // opened rightwards from it ran past the card and the window edge.
       menuAlign={isMobileComposer ? 'left' : 'right'}
@@ -1237,6 +1245,58 @@ export function EmptySession({ initialWorkDir = '', visible = true, draftRevisio
     },
   })
 
+  // Claude 桌面端的一行输入框（与 ChatInput 的 composerInline 同一规则）：空着或只写一行时
+  // 「+」、输入、发送同排；换行、带附件或已选能力时展开成两层，清空后收回一行。
+  const starCreateArmed = useStarCreateStore((state) => Boolean(state.slots[STAR_CREATE_DRAFT_SLOT]))
+  const [composerExpanded, setComposerExpanded] = useState(false)
+  const inlineComposerEligible = !isMobileComposer && !classicHome && attachments.length === 0 && !localSlashPanel &&
+    !capabilityMenu.agentTeamArmed && !starCreateArmed && !isLean
+  useEffect(() => {
+    if (!input.trim()) setComposerExpanded(false)
+  }, [input])
+  useLayoutEffect(() => {
+    if (!inlineComposerEligible || composerExpanded) return
+    if (input.includes('\n')) {
+      setComposerExpanded(true)
+      return
+    }
+    const element = composerContainerRef.current
+    if (!element) return
+    const check = () => {
+      if (element.scrollHeight > 44) setComposerExpanded(true)
+    }
+    check()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(check)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [composerExpanded, inlineComposerEligible, input])
+  const composerInline = inlineComposerEligible && !composerExpanded
+
+  // 起步卡片：「选择工作文件夹」在桌面端直接开系统对话框，浏览器里退回底栏的项目菜单。
+  const footerLocationRef = useRef<HTMLDivElement>(null)
+  const pickWorkFolder = () => {
+    const host = getDesktopHost()
+    if (host.isDesktop && host.capabilities.dialogs) {
+      void host.dialogs.open({ directory: true, multiple: false, title: t('empty.pickWorkFolder') })
+        .then((selected) => {
+          if (typeof selected === 'string' && selected.length > 0) handleWorkDirChange(selected)
+        })
+        .catch((error) => console.warn('[empty] Failed to open folder dialog', error))
+      return
+    }
+    footerLocationRef.current?.querySelector<HTMLButtonElement>('button')?.click()
+  }
+  const connectGithub = () => {
+    const text = t('empty.connectGithubPrompt')
+    setInput(text)
+    setMentions([])
+    requestAnimationFrame(() => {
+      composerRef.current?.focus()
+      composerRef.current?.setSelectionOffsets(text.length)
+    })
+  }
+
   const heroProject = workDir ? (resolveProjectDisplayName(workDir) ?? projectTitle(workDir)) : null
   const starCreatePlaceholder = useStarCreatePlaceholder(STAR_CREATE_DRAFT_SLOT)
   // A prompt from the 站点提示词 library replaces the draft: it is a whole brief.
@@ -1273,8 +1333,8 @@ export function EmptySession({ initialWorkDir = '', visible = true, draftRevisio
     else if (seed) fillFromPromptLibrary(seed.text)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fill once per seed
   }, [composerSeed, visible])
-  // A tray plugin's command goes first (a command already there is replaced);
-  // the rest of the draft, mentions included, stays as typed.
+  // 经典版首页：A tray plugin's command goes first (a command already there is
+  // replaced); the rest of the draft, mentions included, stays as typed.
   const insertPluginCommand = (command: string) => {
     const next = `${command} ${input.replace(/^\s*\/[^\s/]+\s*/, '')}`
     setInput(next)
@@ -1283,7 +1343,7 @@ export function EmptySession({ initialWorkDir = '', visible = true, draftRevisio
       composerRef.current?.setSelectionOffsets(next.length)
     })
   }
-  // A draft already typed is kept: the suggestion goes on a new line.
+  // 经典版首页：A draft already typed is kept: the suggestion goes on a new line.
   const insertSuggestion = (text: string) => {
     const next = input.trim() ? `${input}\n${text}` : text
     setInput(next)
@@ -1338,24 +1398,49 @@ export function EmptySession({ initialWorkDir = '', visible = true, draftRevisio
       <div className={`flex flex-col items-center text-center ${
         isMobileComposer
           ? 'min-h-0 flex-1 justify-center overflow-hidden px-6 pb-[230px] pt-6'
-          : 'flex-1 justify-end px-8 pb-7 pt-8'
+          : classicHome
+            ? 'flex-1 justify-end px-8 pb-7 pt-8'
+            : 'min-h-0 flex-1 overflow-y-auto px-8 pb-4 pt-6'
       }`}>
-        <div className={`flex flex-col items-center gap-2.5 ${isMobileComposer ? 'max-w-[300px]' : 'max-w-[600px]'}`}>
-          <span data-testid="empty-hero-seal" className="empty-hero-seal flex"><BrandSeal size={isMobileComposer ? 'xl' : '2xl'} animated /></span>
-          <h1
-            className={`mt-2 font-semibold leading-[1.3] tracking-tight text-[var(--color-text-primary)] ${
-              isMobileComposer ? 'text-[22px]' : 'text-[26px]'
-            }`}
-          >
-            {starMode !== 'code'
-              ? STAR_HERO_COPY[starMode].title
-              : heroProject
-                ? t('empty.heroTitle', { project: heroProject })
-                : t('empty.heroTitleNoProject')}
-          </h1>
-          <p className="empty-hero-subtitle text-[14px] leading-6 text-[var(--color-text-tertiary)]">
-            {starMode !== 'code' ? STAR_HERO_COPY[starMode].subtitle : t('empty.heroSubtitle', { model: assistantName })}
-          </p>
+        <div className={`flex w-full flex-col items-center ${!isMobileComposer && !classicHome ? 'my-auto' : ''}`}>
+          <div className={`flex flex-col items-center gap-2.5 ${isMobileComposer ? 'max-w-[300px]' : 'max-w-[600px]'}`}>
+            <span data-testid="empty-hero-seal" className="empty-hero-seal flex"><BrandSeal size={isMobileComposer ? 'xl' : '2xl'} animated /></span>
+            <h1
+              className={`mt-2 font-semibold leading-[1.3] tracking-tight text-[var(--color-text-primary)] ${
+                isMobileComposer ? 'text-[22px]' : 'text-[26px]'
+              }`}
+            >
+              {starMode !== 'code'
+                ? STAR_HERO_COPY[starMode].title
+                : heroProject
+                  ? t('empty.heroTitle', { project: heroProject })
+                  : t('empty.heroTitleNoProject')}
+            </h1>
+            <p className="empty-hero-subtitle text-[14px] leading-6 text-[var(--color-text-tertiary)]">
+              {starMode !== 'code' ? STAR_HERO_COPY[starMode].subtitle : t('empty.heroSubtitle', { model: assistantName })}
+            </p>
+          </div>
+          {!isMobileComposer && !classicHome ? (
+            <>
+              <div className="mt-6 flex w-full justify-center">
+                <EmptySessionStartCards
+                  onConnectGithub={connectGithub}
+                  onPickFolder={pickWorkFolder}
+                  moreOpen={moreScenariosOpen}
+                  onToggleMore={() => setMoreScenariosOpen((prev) => !prev)}
+                  disabled={isSubmitting}
+                />
+              </div>
+              {moreScenariosOpen ? (
+                <div data-testid="empty-session-claude-starter" className="mt-5 flex w-full justify-center">
+                  <NewSessionStarter
+                    onSuggestion={insertSuggestion}
+                    createSlot={STAR_CREATE_DRAFT_SLOT}
+                  />
+                </div>
+              ) : null}
+            </>
+          ) : null}
         </div>
       </div>
 
@@ -1364,8 +1449,9 @@ export function EmptySession({ initialWorkDir = '', visible = true, draftRevisio
         className={`flex justify-center ${
         isMobileComposer
           ? 'absolute bottom-0 left-0 right-0 z-[var(--z-nav)] px-3 pb-[calc(env(safe-area-inset-bottom)+10px)]'
-          : 'relative z-[var(--z-raised)] shrink-0 px-8'
+          : `relative z-[var(--z-raised)] shrink-0 px-8 ${classicHome ? '' : 'pb-2'}`
       }`}
+        data-model-center-scope=""
       >
         <div className={`flex w-full flex-col ${isMobileComposer ? 'max-w-none' : 'max-w-3xl'}`}>
           {starMode !== 'work' && !isMobileComposer ? (
@@ -1377,7 +1463,8 @@ export function EmptySession({ initialWorkDir = '', visible = true, draftRevisio
             // Kept identical to ChatInput's floating card: `--radius-xl`, the
             // composer shadow step from `glass-panel--composer`, and an 8px
             // inset that the editor and toolbar pad themselves within.
-            className={`glass-panel glass-panel--composer relative flex flex-col overflow-visible rounded-[var(--radius-xl)] p-2 ${isDragActive ? 'composer-drop-target-active' : ''}`}
+            data-composer-layout={composerInline ? 'inline' : 'stacked'}
+            className={`glass-panel glass-panel--composer relative flex flex-col overflow-visible rounded-[var(--radius-xl)] p-2 ${composerInline ? 'composer-inline' : ''} ${isDragActive ? 'composer-drop-target-active' : ''}`}
             {...dragHandlers}
           >
             {isDragActive && (
@@ -1393,7 +1480,7 @@ export function EmptySession({ initialWorkDir = '', visible = true, draftRevisio
               <ComposerMascot paused={!visible} className="absolute bottom-[calc(100%-8px)] right-5 z-[var(--z-raised)]" />
             ) : null}
 
-            <div className="contents">
+            <>
               {fileSearchOpen && (
                 <ComposerReferenceMenu
                   ref={fileSearchRef}
@@ -1467,7 +1554,7 @@ export function EmptySession({ initialWorkDir = '', visible = true, draftRevisio
                 </div>
               )}
 
-              <div className="flex items-start">
+              <div className="composer-editor-cell flex min-w-0 items-start">
                 <MentionComposer
                   ref={composerRef}
                   rootRef={composerContainerRef}
@@ -1481,7 +1568,7 @@ export function EmptySession({ initialWorkDir = '', visible = true, draftRevisio
                   // `min-w-0`: see ChatInput — an unbreakable long run (URL,
                   // hash) otherwise grows this flex item past the panel.
                   className="flex-1 min-w-0"
-                  editorClassName={`chat-reading-text min-h-[72px] overflow-y-auto px-2.5 pb-1 pt-2 text-[var(--color-text-primary)] ${
+                  editorClassName={`chat-reading-text ${(composerInline || !isMobileComposer) && !classicHome ? 'min-h-[36px] pt-1.5' : 'min-h-[72px] pt-2'} overflow-y-auto px-2.5 pb-1 text-[var(--color-text-primary)] ${
                     isMobileComposer ? 'max-h-[132px]' : 'max-h-[200px]'
                   }`}
                   aria={{
@@ -1510,11 +1597,11 @@ export function EmptySession({ initialWorkDir = '', visible = true, draftRevisio
                   one it always was. */}
               <div
                 data-testid="empty-session-toolbar"
-                className={`flex min-w-0 items-center justify-between pt-1.5 ${
+                className={`composer-toolbar flex min-w-0 items-center justify-between ${composerInline ? '' : 'pt-1.5'} ${
                   isMobileComposer ? 'flex-wrap gap-1' : 'gap-2'
                 }`}
               >
-                <div data-testid="empty-session-toolbar-leading" className="flex min-w-0 shrink items-center gap-1">
+                <div data-testid="empty-session-toolbar-leading" className="composer-toolbar-leading flex min-w-0 shrink items-center gap-1">
                   <div ref={plusMenuRef} className="relative shrink-0">
                     {/* Hand-rolled like ChatInput's: a quiet 28px square on
                         desktop, the 44px touch minimum on a phone. */}
@@ -1565,7 +1652,9 @@ export function EmptySession({ initialWorkDir = '', visible = true, draftRevisio
                     <AgentTeamChip touch={isMobileComposer} onRemove={capabilityMenu.disarmAgentTeam} />
                   ) : null}
 
-                  {!isLean ? (
+                  {/* 空闲态不显示「创作」按钮，生图/视频在 Agent 对话中自动调度；
+                      仅当外部入口显式进入创作态时显示标签以便查看、调参或取消。 */}
+                  {!isLean && starCreateArmed ? (
                     <StarCreateControl slot={STAR_CREATE_DRAFT_SLOT} touch={isMobileComposer} disabled={isSubmitting} />
                   ) : null}
 
@@ -1580,7 +1669,7 @@ export function EmptySession({ initialWorkDir = '', visible = true, draftRevisio
                     on this row: it appears with the session's first reading. */}
                 <div
                   data-testid="empty-session-toolbar-trailing"
-                  className={isMobileComposer ? 'flex min-w-0 flex-1 items-center justify-end gap-1' : 'flex shrink-0 items-center gap-1'}
+                  className={isMobileComposer ? 'composer-toolbar-trailing flex min-w-0 flex-1 items-center justify-end gap-1' : 'composer-toolbar-trailing flex shrink-0 items-center gap-1'}
                 >
                   {leanModeEnabled && isMobileComposer && <AgentProfileControl
                     ref={agentProfileRef}
@@ -1588,8 +1677,10 @@ export function EmptySession({ initialWorkDir = '', visible = true, draftRevisio
                     onChange={changeAgentProfile}
                     disabled={isSubmitting}
                   />}
-                  {!isMobileComposer ? permissionSelector : null}
-                  <ModelSelector ref={modelSelectorRef} runtimeKey={DRAFT_RUNTIME_SELECTION_KEY} disabled={isSubmitting} compact={isMobileComposer} />
+                  {classicHome ? permissionSelector : null}
+                  {isMobileComposer || classicHome ? (
+                    <ModelSelector ref={modelSelectorRef} runtimeKey={DRAFT_RUNTIME_SELECTION_KEY} disabled={isSubmitting} compact={isMobileComposer} />
+                  ) : null}
                   {/* Kept identical to ChatInput's send button — same
                       component, shape, size and icon. See the note there for
                       why the label went away. */}
@@ -1610,13 +1701,12 @@ export function EmptySession({ initialWorkDir = '', visible = true, draftRevisio
                   />
                 </div>
               </div>
-            </div>
+            </>
 
           </div>
-          {/* The tray stays in the lean mode too, with the plugins left out:
-              moving the project picker back onto the toolbar would remount it
-              and re-read the repository on every mode switch. */}
-          {!isMobileComposer ? (
+          {/* Claude 桌面端的底栏：左边运行环境与工作文件夹，右边模型 · 思考强度、权限模式和上下文用量。 */}
+          {/* 经典版：The tray stays in the lean mode too, with the plugins left out. */}
+          {classicHome ? (
             <StarComposerTray
               location={launchControls}
               plugins={!isLean}
@@ -1625,11 +1715,28 @@ export function EmptySession({ initialWorkDir = '', visible = true, draftRevisio
               disabled={isSubmitting}
             />
           ) : null}
+          {!isMobileComposer && !classicHome ? (
+            <div data-testid="empty-session-footer" className="flex min-w-0 items-center justify-between gap-2 px-1 pt-1.5">
+              <div className="flex min-w-0 shrink items-center gap-0.5">
+                <EnvironmentMenu variant="footer" disabled={isSubmitting} />
+                <div ref={footerLocationRef} data-testid="empty-session-footer-location" className="flex min-w-0 max-w-[320px] shrink items-center">{launchControls}</div>
+              </div>
+              <div className="flex shrink-0 items-center gap-0.5">
+                <ModelSelector ref={modelSelectorRef} runtimeKey={DRAFT_RUNTIME_SELECTION_KEY} disabled={isSubmitting} quickMenu />
+                {permissionSelector}
+                <span
+                  aria-hidden="true"
+                  title={t('empty.contextEmpty')}
+                  className="mx-1.5 inline-block h-[14px] w-[14px] shrink-0 rounded-full border-[1.5px] border-[var(--color-text-tertiary)] opacity-70"
+                />
+              </div>
+            </div>
+          ) : null}
         </div>
       </div>
 
-      {!isMobileComposer && (
-        <div className="flex min-h-0 flex-[1.3] flex-col items-center overflow-y-auto px-8 pb-8 pt-4">
+      {classicHome && (
+        <div data-testid="empty-session-classic-starter" className="flex min-h-0 flex-[1.3] flex-col items-center overflow-y-auto px-8 pb-8 pt-4">
           <NewSessionStarter
             onSuggestion={insertSuggestion}
             createSlot={STAR_CREATE_DRAFT_SLOT}
