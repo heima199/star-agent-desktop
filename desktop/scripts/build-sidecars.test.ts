@@ -622,7 +622,7 @@ describe.skipIf(!compiledSidecarSmokeEnabled)('compiled sidecar local-index smok
     const authenticationProofs: CompiledSidecarAuthProof[] = []
     const databasePath = joinPath(
       configDir,
-      'cc-haha',
+      'star-agent',
       'db',
       'index-v1.sqlite',
     )
