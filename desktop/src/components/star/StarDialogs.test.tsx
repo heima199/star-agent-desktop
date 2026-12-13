@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { starApi, type StarQuota, type StarStatus } from '@/api/star'
 import { ApiError } from '@/api/client'
-import { useStarStore } from '@/stores/starStore'
+import { clearStarCreditsAutoConfirm, confirmStarQuotaBeforeSend, useStarStore } from '@/stores/starStore'
 import { useTabStore } from '@/stores/tabStore'
 import { useUIStore } from '@/stores/uiStore'
 import { StarDialogs, checkinWeekDone } from './StarDialogs'
@@ -35,6 +35,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  clearStarCreditsAutoConfirm()
   useStarStore.setState(initialStarState)
   useUIStore.setState(initialUIState)
   useTabStore.setState(initialTabState)
@@ -261,5 +262,105 @@ describe('invite panel', () => {
     fireEvent.click(await screen.findByRole('button', { name: '查看邀请记录' }))
     expect(useStarStore.getState().inviteOpen).toBe(false)
     expect(useTabStore.getState().tabs.some(tab => tab.type === 'star-page')).toBe(true)
+  })
+})
+
+describe('quota exhausted pre-send interception', () => {
+  const ACTIVE_STAR_STATUS = {
+    ...SIGNED_IN,
+    provider: { id: 'star-p1', active: true, relayReady: true, mainModel: 'mimo-v2.6-flash' },
+  } as unknown as StarStatus
+
+  const FULL_QUOTA: StarQuota = {
+    planName: '免费',
+    planTier: 'free',
+    credits: 10_009_016,
+    expiresAt: null,
+    normal: { quota: 5, used: 5, period: 'daily', resetAt: '2026-12-13T16:00:00.000Z' },
+    premium: { quota: 5, used: 5, period: 'daily', resetAt: '2026-12-13T16:00:00.000Z' },
+  }
+
+  it('allows sending immediately when daily quota still has remaining uses', async () => {
+    vi.spyOn(starApi, 'quota').mockResolvedValue({
+      ...FULL_QUOTA,
+      normal: { quota: 5, used: 3, period: 'daily' },
+      premium: { quota: 5, used: 3, period: 'daily' },
+    })
+    useStarStore.setState({ status: ACTIVE_STAR_STATUS } as never)
+    render(<StarDialogs />)
+
+    const allowed = await confirmStarQuotaBeforeSend({ modelId: 'mimo-v2.6-flash' })
+    expect(allowed).toBe(true)
+    expect(screen.queryByTestId('star-quota-confirm-dialog')).not.toBeInTheDocument()
+  })
+
+  it('intercepts at 100% quota and lets the user confirm spending credits or upgrade', async () => {
+    vi.spyOn(starApi, 'quota').mockResolvedValue(FULL_QUOTA)
+    const confirmCredits = vi.spyOn(starApi, 'confirmCredits').mockResolvedValue({ ok: true })
+    useStarStore.setState({
+      status: ACTIVE_STAR_STATUS,
+      catalog: {
+        fetchedAt: Date.now(),
+        brands: [],
+        chat: [{ id: 'mimo-v2.6-flash', name: 'MiMo', brandId: 'mimo', brandName: 'Xiaomi', credits: 2, consumeUnits: 1 }],
+        image: [],
+        video: [],
+        videoLimits: { maxReferenceImages: 0, maxReferenceVideos: 0, mediaTypes: [] },
+      },
+    } as never)
+    render(<StarDialogs />)
+
+    // First attempt: user clicks 升级套餐 -> send is blocked and upgrade dialog opens
+    const firstPromise = confirmStarQuotaBeforeSend({ modelId: 'mimo-v2.6-flash' })
+    const dialog = await screen.findByTestId('star-quota-confirm-dialog')
+    expect(dialog).toHaveTextContent('已用 100%（5/5）')
+    expect(dialog).toHaveTextContent('10,009,016 积分')
+    expect(dialog).toHaveTextContent('2 积分')
+    fireEvent.click(within(dialog).getByRole('button', { name: '升级套餐' }))
+    expect(await firstPromise).toBe(false)
+    expect(useStarStore.getState().upgradeOpen).toBe('plan')
+    useStarStore.setState({ upgradeOpen: false })
+
+    // Second attempt: user clicks 使用积分继续 -> confirms with backend and allows send
+    const secondPromise = confirmStarQuotaBeforeSend({ modelId: 'mimo-v2.6-flash' })
+    const dialog2 = await screen.findByTestId('star-quota-confirm-dialog')
+    fireEvent.click(within(dialog2).getByRole('button', { name: '使用积分继续' }))
+    expect(await secondPromise).toBe(true)
+    expect(confirmCredits).toHaveBeenCalledOnce()
+    expect(screen.queryByTestId('star-quota-confirm-dialog')).not.toBeInTheDocument()
+  })
+
+  it('remembers opt-in for the current reset window when the checkbox is ticked', async () => {
+    vi.spyOn(starApi, 'quota').mockResolvedValue(FULL_QUOTA)
+    const confirmCredits = vi.spyOn(starApi, 'confirmCredits').mockResolvedValue({ ok: true })
+    useStarStore.setState({ status: ACTIVE_STAR_STATUS } as never)
+    render(<StarDialogs />)
+
+    const first = confirmStarQuotaBeforeSend({ modelId: 'mimo-v2.6-flash' })
+    const dialog = await screen.findByTestId('star-quota-confirm-dialog')
+    fireEvent.click(within(dialog).getByRole('checkbox'))
+    fireEvent.click(within(dialog).getByRole('button', { name: '使用积分继续' }))
+    expect(await first).toBe(true)
+
+    // Subsequent send in the same reset window passes without popping again
+    const second = await confirmStarQuotaBeforeSend({ modelId: 'mimo-v2.6-flash' })
+    expect(second).toBe(true)
+    expect(confirmCredits).toHaveBeenCalledTimes(2)
+    expect(screen.queryByTestId('star-quota-confirm-dialog')).not.toBeInTheDocument()
+  })
+
+  it('blocks without credit continuation when credits are insufficient', async () => {
+    vi.spyOn(starApi, 'quota').mockResolvedValue({ ...FULL_QUOTA, credits: 0 })
+    useStarStore.setState({ status: ACTIVE_STAR_STATUS } as never)
+    render(<StarDialogs />)
+
+    const promise = confirmStarQuotaBeforeSend({ modelId: 'mimo-v2.6-flash' })
+    const dialog = await screen.findByTestId('star-quota-confirm-dialog')
+    expect(within(dialog).queryByRole('button', { name: '使用积分继续' })).not.toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: '购买积分' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: '升级套餐' })).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: '购买积分' }))
+    expect(await promise).toBe(false)
+    expect(useStarStore.getState().upgradeOpen).toBe('credits')
   })
 })

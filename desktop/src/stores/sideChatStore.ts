@@ -7,6 +7,7 @@ import { useSessionRuntimeStore } from '@/stores/sessionRuntimeStore'
 import { useSessionStore } from '@/stores/sessionStore'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { useProviderStore } from '@/stores/providerStore'
+import { confirmStarQuotaBeforeSend } from '@/stores/starStore'
 import { useWorkspaceChatContextStore, type WorkspaceChatReference } from '@/stores/workspaceChatContextStore'
 
 type OpenOptions = { submit?: boolean; question?: string; reference?: Omit<WorkspaceChatReference, 'id'> & { id?: string } }
@@ -55,8 +56,12 @@ export const useSideChatStore = create<SideChatStore>((set, get) => ({
       const chat = useChatStore.getState()
       const text = options.question.trim()
       if (options.submit) {
-        if ((chat.sessions[id]?.chatState ?? 'idle') === 'idle') chat.sendMessage(id, text)
-        else chat.queueUserMessage(id, { content: text, displayContent: text })
+        if (await confirmStarQuotaBeforeSend()) {
+          if ((chat.sessions[id]?.chatState ?? 'idle') === 'idle') chat.sendMessage(id, text)
+          else chat.queueUserMessage(id, { content: text, displayContent: text })
+        } else {
+          chat.queueComposerInsertion(id, { text })
+        }
       } else chat.queueComposerInsertion(id, { text })
     }
     return id

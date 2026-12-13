@@ -42,7 +42,7 @@ import type { AttachmentRef } from '../../types/chat'
 import { AttachmentGallery } from './AttachmentGallery'
 import { ComposerDropOverlay } from './ComposerDropOverlay'
 import { ComposerMascot } from '@/components/star/ComposerMascot'
-import { useStarStore } from '@/stores/starStore'
+import { confirmStarQuotaBeforeSend, shouldCheckStarQuotaBeforeSend, useStarStore } from '@/stores/starStore'
 import { ProjectContextChip } from '@/components/chat/ProjectContextChip'
 import { RepositoryLaunchControls, type RepositoryLaunchControlsHandle } from '@/components/chat/RepositoryLaunchControls'
 import { ComposerReferenceMenu, type ComposerReferenceMenuHandle } from './ComposerReferenceMenu'
@@ -1011,6 +1011,13 @@ export function ChatInput({ variant = 'default', compact = false, sessionId, vis
       ? prepareStarCreateSend(activeTabId, attachments, Boolean(text))
       : { armed: false as const }
     if (starCreate.armed && !starCreate.ok) return
+    if (!isMemberSession && shouldCheckStarQuotaBeforeSend({ providerId: runtimeSelection?.providerId })) {
+      const quotaAllowed = await confirmStarQuotaBeforeSend({
+        modelId: runtimeSelection?.modelId ?? currentModel?.id,
+        providerId: runtimeSelection?.providerId,
+      })
+      if (!quotaAllowed) return
+    }
     const withStarCreate = starCreate.armed && starCreate.ok ? starCreate.wrap(joinedContent) : joinedContent
     const contentForModel = sendAsTeam ? withAgentTeamRequest(withStarCreate) : withStarCreate
     const displayContent = text || (

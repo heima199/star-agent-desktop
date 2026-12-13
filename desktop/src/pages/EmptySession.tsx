@@ -11,7 +11,7 @@ import { NewSessionStarter } from '@/components/layout/NewSessionStarter'
 import { useHomeLayoutStore } from '@/stores/homeLayoutStore'
 import { getDesktopHost } from '@/lib/desktopHost'
 import { projectTitle } from '@/components/layout/sidebarTaskGroups'
-import { useStarStore } from '@/stores/starStore'
+import { confirmStarQuotaBeforeSend, shouldCheckStarQuotaBeforeSend, useStarStore } from '@/stores/starStore'
 import { useModelPolicy } from '@/lib/modelPolicy'
 import { resolveProjectDisplayName } from '../stores/projectDisplayNameStore'
 import { Button } from '@/components/ui/Button'
@@ -779,6 +779,13 @@ export function EmptySession({ initialWorkDir = '', visible = true, draftRevisio
     // reference image leaves nothing half-created.
     const starCreate = prepareStarCreateSend(STAR_CREATE_DRAFT_SLOT, attachments, Boolean(text))
     if (starCreate.armed && !starCreate.ok) return
+    if (shouldCheckStarQuotaBeforeSend({ providerId: draftRuntimeSelection?.providerId })) {
+      const quotaAllowed = await confirmStarQuotaBeforeSend({
+        modelId: draftRuntimeSelection?.modelId ?? currentModel?.id,
+        providerId: draftRuntimeSelection?.providerId,
+      })
+      if (!quotaAllowed || runSubmittingRef.current) return
+    }
     setIsSubmitting(true)
     runSubmittingRef.current = true
     setMaterializationAttempt((attempt) => attempt + 1)

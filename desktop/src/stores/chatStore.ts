@@ -21,6 +21,7 @@ import { useProviderStore } from './providerStore'
 import { reconcileRuntimeSelection, resolveActiveProviderRuntimeSelection } from '../lib/runtimeSelection'
 import { rememberSlashCommandLabels } from '../lib/slashCommandLabels'
 import { useSettingsStore } from './settingsStore'
+import { useStarStore } from './starStore'
 import { getStarBrandName } from './starBrandStore'
 import { isModelReasoningEffort } from '../../../src/shared/modelReasoning'
 import { OPENAI_OFFICIAL_PROVIDER_ID } from '../constants/openaiOfficialProvider'
@@ -70,6 +71,35 @@ import type {
 } from '../types/slashCommand'
 
 type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting'
+
+let starQuotaRefreshTimer: ReturnType<typeof setTimeout> | null = null
+const STAR_QUOTA_EXHAUSTED_PATTERNS = [
+  'insufficient_quota',
+  '次数已耗尽',
+  '次数已达上限',
+  '额度已用完',
+  '积分不足',
+]
+
+function scheduleStarQuotaRefresh(delayMs = 0) {
+  const star = useStarStore.getState()
+  if (!star.status?.signedIn) return
+  if (starQuotaRefreshTimer) {
+    clearTimeout(starQuotaRefreshTimer)
+    starQuotaRefreshTimer = null
+  }
+  if (delayMs <= 0) {
+    void star.refreshQuota()
+    return
+  }
+  starQuotaRefreshTimer = setTimeout(() => {
+    starQuotaRefreshTimer = null
+    const latest = useStarStore.getState()
+    if (latest.status?.signedIn) {
+      void latest.refreshQuota()
+    }
+  }, delayMs)
+}
 
 function reconcileProviderRuntimeSelection(sessionId: string, selection: RuntimeSelection): RuntimeSelection {
   const providers = useProviderStore.getState()
@@ -3706,6 +3736,7 @@ export const useChatStore = create<ChatStore>((setState, get) => {
       }
     }
     wsManager.send(sessionId, { type: 'user_message', content, attachments, ...(options?.sessionReferences?.length ? { sessionReferences: options.sessionReferences } : {}) })
+    scheduleStarQuotaRefresh(1200)
   },
 
   respondToPermission: (sessionId, requestId, allowed, options) => {
@@ -5841,6 +5872,7 @@ export const useChatStore = create<ChatStore>((setState, get) => {
         for (const queuedMessage of get().sessions[sessionId]?.queuedUserMessages ?? []) {
           get().sendQueuedUserMessage(sessionId, queuedMessage.id)
         }
+        scheduleStarQuotaRefresh(0)
         break
       }
 
@@ -5918,6 +5950,21 @@ export const useChatStore = create<ChatStore>((setState, get) => {
           if (session?.elapsedTimer) {
             clearInterval(session.elapsedTimer)
             update(() => ({ elapsedTimer: null }))
+          }
+        }
+        scheduleStarQuotaRefresh(0)
+        {
+          const errText = `${msg.businessErrorCode ?? ''} ${msg.code ?? ''} ${msg.message ?? ''}`
+          if (errText.includes('credits_confirm') || errText.includes('请确认后使用积分')) {
+            const star = useStarStore.getState()
+            if (star.status?.signedIn && !star.quotaPrompt) {
+              void star.openQuotaConfirmFromError(msg.message)
+            }
+          } else if (STAR_QUOTA_EXHAUSTED_PATTERNS.some((pattern) => errText.includes(pattern))) {
+            const star = useStarStore.getState()
+            if (star.status?.signedIn && !star.upgradeOpen && !star.quotaPrompt) {
+              star.openUpgrade(errText.includes('积分不足') ? 'credits' : 'plan')
+            }
           }
         }
         break

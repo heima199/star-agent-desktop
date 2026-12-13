@@ -181,14 +181,35 @@ export function openaiChatStreamToAnthropic(
         }
       }
 
+      let reachedEof = false
       try {
         while (!ended && !cancelled) {
           const { done, value } = await reader.read()
           if (cancelled) return
+          if (done) reachedEof = true
           buffer += done ? decoder.decode() : decoder.decode(value, { stream: true })
           consumeBuffer(done)
           flushQueue(state, controller, encoder)
           if (done) break
+        }
+        // Drain trailing EOF cleanly after [DONE] so upstream relay sees a normal close instead of AbortError.
+        if (ended && !reachedEof && !cancelled) {
+          const eofTimeout = Symbol('eof-timeout')
+          for (let drain = 0; drain < 4; drain += 1) {
+            const next = await Promise.race([
+              reader.read(),
+              new Promise<typeof eofTimeout>((resolve) =>
+                setTimeout(() => resolve(eofTimeout), 120),
+              ),
+            ])
+            if (next === eofTimeout) {
+              break
+            }
+            if (next.done) {
+              reachedEof = true
+              break
+            }
+          }
         }
         if (!cancelled) {
           if (!ended) finalizeStream(state)
@@ -207,7 +228,9 @@ export function openaiChatStreamToAnthropic(
           controller.close()
         }
       } finally {
-        await reader.cancel().catch(() => {})
+        if (!reachedEof) {
+          await reader.cancel().catch(() => {})
+        }
         reader.releaseLock()
       }
     },

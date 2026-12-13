@@ -3,6 +3,7 @@ import { sessionsApi, type SessionRewindMode, type SessionRewindResponse, type S
 import type { ActionDialogAction } from '@/components/ui/ActionDialog'
 import type { TranslationKey } from '../../i18n/locales/en'
 import { useChatStore } from '../../stores/chatStore'
+import { confirmStarQuotaBeforeSend, shouldCheckStarQuotaBeforeSend } from '../../stores/starStore'
 import { useUIStore } from '../../stores/uiStore'
 import type { UIMessage } from '../../types/chat'
 import { describeRewindResult, getApiErrorMessage, rewindToTurnCheckpoint } from './turnRewind'
@@ -232,6 +233,10 @@ export function useUserMessageEditResend({
     if (!sessionId || !card || disabled || blockedReason || submittingMessageId || rewindingTurnId) return
     const payload = buildUserMessageResendPayload(draft, { contextReferencesOnly })
     if (!payload) return
+    if (shouldCheckStarQuotaBeforeSend()) {
+      if (!(await confirmStarQuotaBeforeSend())) return
+      if (!isCurrentContext(requestContext)) return
+    }
     draftsRef.current.set(JSON.stringify([sessionId, messageId]), draft)
 
     if ('unconfirmed' in card) {

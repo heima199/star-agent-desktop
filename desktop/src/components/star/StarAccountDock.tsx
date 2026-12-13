@@ -254,13 +254,19 @@ export function usagePercent(usage: { used: number; quota: number }): string {
   return `${usageRatio(usage)}%`
 }
 
-/** 账户菜单里的一条用量：名称、百分比和苹果风格的彩色进度条。 */
+/** 账户菜单里的一条用量：名称、百分比、已用/总额与彩色进度条。 */
 function StarUsageMeter({ label, usage }: { label: string; usage: { used: number; quota: number } }) {
+  const detail =
+    usage.quota > 0
+      ? `已用 ${usagePercent(usage)}（${usage.used}/${usage.quota}）`
+      : usage.quota < 0
+        ? '不限次数'
+        : `已用 ${usagePercent(usage)}`
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between text-[11px] text-[var(--color-text-tertiary)]">
         <span>{label}</span>
-        <span className="tabular-nums">已用 {usagePercent(usage)}</span>
+        <span className="tabular-nums">{detail}</span>
       </div>
       <Progress tone="spectrum" size="sm" value={usageRatio(usage)} label={`${label}用量`} />
     </div>
@@ -315,6 +321,10 @@ function StarUserMenu({ anchor, onClose }: { anchor: HTMLElement | null; onClose
   const panelRef = useRef<HTMLDivElement>(null)
   const name = starUserName(status)
   const availableUpdate = useAvailableStarUpdate()
+
+  useEffect(() => {
+    void useStarStore.getState().refreshQuota()
+  }, [])
 
   useEffect(() => {
     const onDown = (event: MouseEvent) => {

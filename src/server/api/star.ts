@@ -41,6 +41,7 @@ import * as path from 'node:path'
 import { ApiError, errorResponse } from '../middleware/errorHandler.js'
 import {
   activateStarProvider,
+  confirmStarCredits,
   connectStarAccount,
   createStarOrder,
   getStarPlans,
@@ -370,6 +371,9 @@ async function route(req: Request, url: URL, segments: string[]): Promise<Respon
     }
     case 'checkin':
       if (method === 'POST') return Response.json(await starCheckin() ?? { ok: true })
+      break
+    case 'credits-confirm':
+      if (method === 'POST') return Response.json(await confirmStarCredits())
       break
     case 'redeem':
       if (method === 'POST') return Response.json(await starRedeem(str((await readBody(req)).code, 200) ?? '') ?? { ok: true })

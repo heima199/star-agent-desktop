@@ -9,7 +9,7 @@ import { getDesktopHost } from '../../lib/desktopHost'
 import { copyTextToClipboard } from '../../lib/clipboard'
 import { useUIStore } from '../../stores/uiStore'
 import { useProviderStore } from '../../stores/providerStore'
-import { useStarStore } from '../../stores/starStore'
+import { formatStarCredits, useStarStore } from '../../stores/starStore'
 import { getStarBrandName, useStarBrand } from '../../stores/starBrandStore'
 import { starApi, starErrorText, type StarPlan, type StarStatus } from '../../api/star'
 import { ApiError } from '../../api/client'
@@ -33,6 +33,7 @@ export function StarDialogs() {
   const feedbackOpen = useStarStore(s => s.feedbackOpen)
   const checkinOpen = useStarStore(s => s.checkinOpen)
   const inviteOpen = useStarStore(s => s.inviteOpen)
+  const quotaPrompt = useStarStore(s => s.quotaPrompt)
   return (
     <>
       {loginOpen && <StarLoginDialog />}
@@ -40,6 +41,7 @@ export function StarDialogs() {
       {feedbackOpen && <StarFeedbackDialog />}
       {checkinOpen && <StarCheckinDialog />}
       {inviteOpen && <StarInviteDialog />}
+      {quotaPrompt && <StarQuotaConfirmDialog />}
     </>
   )
 }
@@ -553,6 +555,106 @@ function StarFeedbackDialog() {
         <Input label="联系方式（可选）" value={contact} onChange={event => setContact(event.target.value)} placeholder="手机号 / 邮箱 / 微信" size="md" />
         {error ? <div className="text-[12px] text-[var(--color-error)]">{error}</div> : null}
         <Button size="md" block loading={busy} onClick={() => void submit()}>提交</Button>
+      </div>
+    </Modal>
+  )
+}
+
+/** 套餐对话次数用满 100%（或剩余次数不足当前模型消耗）时的拦截确认弹窗。 */
+function StarQuotaConfirmDialog() {
+  const prompt = useStarStore(s => s.quotaPrompt)
+  const resolveQuotaConfirm = useStarStore(s => s.resolveQuotaConfirm)
+  const [rememberToday, setRememberToday] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  if (!prompt) return null
+
+  const shortOfUnits = prompt.quota > 0 && prompt.remaining > 0 && prompt.consumeUnits > 1
+  const title = shortOfUnits ? `${prompt.periodLabel}剩余次数不足` : `${prompt.periodLabel}对话次数已用完`
+  const usageSummary = prompt.quota > 0
+    ? shortOfUnits
+      ? `剩余 ${prompt.remaining}/${prompt.quota} 次（当前模型每次消耗 ${prompt.consumeUnits} 次）`
+      : `已用 100%（${prompt.used}/${prompt.quota}）`
+    : '套餐次数已用完'
+
+  const description = prompt.canUseCredits
+    ? shortOfUnits
+      ? `当前模型每次消耗 ${prompt.consumeUnits} 次，${prompt.periodLabel}仅剩 ${prompt.remaining} 次。继续对话将消耗账户积分（本次约 ${prompt.estimatedCredits} 积分），也可以升级套餐获取更多次数。`
+      : `${prompt.periodLabel}套餐对话次数已用满 100%。继续对话将消耗账户积分（本次约 ${prompt.estimatedCredits} 积分），您也可以升级套餐获得更多次数。`
+    : `${prompt.periodLabel}套餐对话次数已用完，且当前积分不足（本次需要 ${prompt.estimatedCredits} 积分，当前余额 ${formatStarCredits(prompt.credits)} 积分）。请升级套餐或购买积分后继续。`
+
+  const cancel = () => {
+    if (busy) return
+    void resolveQuotaConfirm(false)
+  }
+
+  const chooseUpgrade = (kind: 'plan' | 'credits') => {
+    if (busy) return
+    void resolveQuotaConfirm(false, { openUpgrade: kind })
+  }
+
+  const continueWithCredits = async () => {
+    if (busy || !prompt.canUseCredits) return
+    setBusy(true)
+    try {
+      await resolveQuotaConfirm(true, { rememberToday })
+      if (!prompt.blockingSend) {
+        toast('info', '已确认使用积分继续对话，请重新发送消息')
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal open onClose={cancel} title={title} width={440} typography="interface">
+      <div data-testid="star-quota-confirm-dialog" className="flex flex-col gap-3.5">
+        <p className="text-[13px] leading-5 text-[var(--color-text-secondary)]">
+          {description}
+        </p>
+
+        <div className="flex flex-col gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-container)] px-3 py-2.5 text-[12px]">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[var(--color-text-tertiary)]">高级模型次数</span>
+            <span className="tabular-nums font-medium text-[var(--color-text-primary)]">{usageSummary}</span>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[var(--color-text-tertiary)]">当前积分余额</span>
+            <span className="tabular-nums font-medium text-[var(--color-text-primary)]">{formatStarCredits(prompt.credits)} 积分</span>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[var(--color-text-tertiary)]">本次预计消耗</span>
+            <span className="tabular-nums font-medium text-[var(--color-text-primary)]">{prompt.estimatedCredits} 积分</span>
+          </div>
+        </div>
+
+        {prompt.canUseCredits && prompt.rememberKey ? (
+          <label className="flex cursor-pointer select-none items-center gap-2 text-[12px] text-[var(--color-text-secondary)]">
+            <input
+              type="checkbox"
+              checked={rememberToday}
+              disabled={busy}
+              onChange={(event) => setRememberToday(event.target.checked)}
+              className="h-3.5 w-3.5 accent-[var(--color-brand)]"
+            />
+            <span>{prompt.periodLabel}内不再提示，直接使用积分继续对话</span>
+          </label>
+        ) : null}
+
+        <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+          <Button variant="ghost" size="sm" disabled={busy} onClick={cancel}>取消</Button>
+          {prompt.canUseCredits ? (
+            <>
+              <Button variant="secondary" size="sm" disabled={busy} onClick={() => chooseUpgrade('plan')}>升级套餐</Button>
+              <Button variant="primary" size="sm" loading={busy} onClick={() => void continueWithCredits()}>使用积分继续</Button>
+            </>
+          ) : (
+            <>
+              <Button variant="secondary" size="sm" disabled={busy} onClick={() => chooseUpgrade('credits')}>购买积分</Button>
+              <Button variant="primary" size="sm" disabled={busy} onClick={() => chooseUpgrade('plan')}>升级套餐</Button>
+            </>
+          )}
+        </div>
       </div>
     </Modal>
   )

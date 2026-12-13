@@ -21,7 +21,7 @@ import { useUIStore } from '../../../stores/uiStore'
 import { formatDate } from '../pages/StarPageShell'
 import { DesignCanvas } from './DesignCanvas'
 import { canMessageDesignAgent, designKind } from './designModel'
-import { useStarStore } from '../../../stores/starStore'
+import { confirmStarQuotaBeforeSend, useStarStore } from '../../../stores/starStore'
 import { getStarBrandName, useStarBrand } from '../../../stores/starBrandStore'
 
 const toast = (type: 'success' | 'error' | 'info', message: string) => useUIStore.getState().addToast({ type, message })
@@ -129,6 +129,7 @@ export function DesignWorkspace({ projectId, initialPrompt, onBack }: { projectI
     if (!current || !text.trim()) return
     // Signed out, the sign-in opens and the draft stays as typed.
     if (!(await canMessageDesignAgent())) return
+    if (!(await confirmStarQuotaBeforeSend())) return
     setSending(true)
     try {
       let id = sessionRef.current

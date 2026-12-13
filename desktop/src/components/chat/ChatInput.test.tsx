@@ -5,6 +5,8 @@ import { useTeamStore } from '@/stores/teamStore'
 import type { TeamDetail, TeamMember } from '@/types/team'
 import type { TeamPlanRecord } from '../../../../src/shared/teamPlan'
 import { useSideChatStore } from '@/stores/sideChatStore'
+import { starApi } from '@/api/star'
+import { StarDialogs } from '@/components/star/StarDialogs'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom'
@@ -135,7 +137,7 @@ vi.mock('../controls/ModelSelector', async () => {
 import { ChatInput } from './ChatInput'
 import { ComposerPlaceholderProvider, ComposerTrayProvider } from './composerTray'
 import { ModelPolicyProvider } from '@/lib/modelPolicy'
-import { useStarStore } from '../../stores/starStore'
+import { clearStarCreditsAutoConfirm, useStarStore } from '../../stores/starStore'
 import { getComposerElement, getComposerText, setComposerText } from './composerTestUtils'
 import { useChatStore, type RepositoryLaunchDraftState } from '../../stores/chatStore'
 import { useSessionStore } from '../../stores/sessionStore'
@@ -4045,6 +4047,78 @@ describe('ChatInput file mentions', () => {
       expect(screen.getByTestId('chat-input-toolbar-leading')).toBeVisible()
       expect(trailing.lastElementChild).toBe(screen.getByRole('button', { name: 'Run' }))
       expect(screen.getByTestId('composer-status-line')).toContainElement(screen.getByTestId('model-selector-shell'))
+    })
+  })
+
+  describe('STAR quota exhausted interception in composer', () => {
+    it('intercepts sending at 100% quota, keeps the draft on cancel, and sends once credits are confirmed', async () => {
+      const prevStar = useStarStore.getState()
+      const prevSendBehavior = useSettingsStore.getState().chatSendBehavior
+      const quotaSpy = vi.spyOn(starApi, 'quota').mockResolvedValue({
+        planName: '免费',
+        planTier: 'free',
+        credits: 10_009_016,
+        expiresAt: null,
+        normal: { quota: 5, used: 5, period: 'daily', resetAt: '2026-12-13T16:00:00.000Z' },
+        premium: { quota: 5, used: 5, period: 'daily', resetAt: '2026-12-13T16:00:00.000Z' },
+      })
+      const confirmSpy = vi.spyOn(starApi, 'confirmCredits').mockResolvedValue({ ok: true })
+      try {
+        clearStarCreditsAutoConfirm()
+        useSettingsStore.setState({ chatSendBehavior: 'enter' })
+        useStarStore.setState({
+          status: {
+            configured: true,
+            baseUrl: 'https://apisaas.spkx.cn',
+            signedIn: true,
+            user: { id: 'u-2275628955', email: null, phone: null, nickname: '2275628955', avatar: null, inviteCode: null },
+            provider: { id: 'star-provider', active: true, relayReady: true, mainModel: 'mimo-v2.6-flash' },
+            catalog: { fetchedAt: Date.now(), chatModels: 1, imageModels: 0, videoModels: 0 },
+            starWorkSignInAvailable: false,
+          },
+          quotaPrompt: null,
+        } as never)
+
+        render(
+          <>
+            <ChatInput />
+            <StarDialogs />
+          </>,
+        )
+
+        const input = getComposerElement()
+        setComposerText('656')
+        fireEvent.keyDown(input, { key: 'Enter' })
+
+        // Dialog intercepts the send; wsSend is not called and draft stays intact
+        const dialog = await screen.findByTestId('star-quota-confirm-dialog')
+        expect(dialog).toHaveTextContent('已用 100%（5/5）')
+        expect(mocks.wsSend).not.toHaveBeenCalled()
+        expect(getComposerText()).toBe('656')
+
+        // Cancel keeps the text in composer without sending
+        fireEvent.click(within(dialog).getByRole('button', { name: '取消' }))
+        await waitFor(() => expect(screen.queryByTestId('star-quota-confirm-dialog')).not.toBeInTheDocument())
+        expect(mocks.wsSend).not.toHaveBeenCalled()
+        expect(getComposerText()).toBe('656')
+
+        // Pressing Enter again and confirming sends the message and clears input
+        fireEvent.keyDown(input, { key: 'Enter' })
+        const dialog2 = await screen.findByTestId('star-quota-confirm-dialog')
+        fireEvent.click(within(dialog2).getByRole('button', { name: '使用积分继续' }))
+
+        await waitFor(() => expect(mocks.wsSend).toHaveBeenCalledWith(sessionId, expect.objectContaining({
+          type: 'user_message',
+          content: '656',
+        })))
+        expect(confirmSpy).toHaveBeenCalledOnce()
+        expect(quotaSpy).toHaveBeenCalledTimes(2)
+        await waitFor(() => expect(getComposerText()).toBe(''))
+      } finally {
+        clearStarCreditsAutoConfirm()
+        useSettingsStore.setState({ chatSendBehavior: prevSendBehavior })
+        useStarStore.setState(prevStar)
+      }
     })
   })
 

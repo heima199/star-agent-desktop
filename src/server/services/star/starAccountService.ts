@@ -390,6 +390,14 @@ export async function starCheckin(): Promise<unknown> {
   return starRequest('POST', '/desktop/checkin', { token: session.token, body: {} })
 }
 
+/** 套餐次数用完后，用户明确确认使用积分继续对话（通知服务端放行当前窗口）。 */
+export async function confirmStarCredits(): Promise<{ ok: true }> {
+  const session = readStarSession()
+  if (!session) throw new StarApiError('请先登录 STAR 账号', 401, 'STAR_SIGNED_OUT')
+  await starRequest('POST', '/subscription/credits-confirm', { token: session.token, body: {} })
+  return { ok: true }
+}
+
 export async function starRedeem(code: string): Promise<unknown> {
   const session = readStarSession()
   if (!session) throw new StarApiError('请先登录 STAR 账号', 401, 'STAR_SIGNED_OUT')

@@ -331,6 +331,7 @@ export const starApi = {
   order: (input: { kind: 'plan' | 'credits'; id: string; billingCycle?: string; payType?: 'alipay' | 'wxpay'; quantity?: number }) =>
     api.post<{ payUrl: string | null; raw: unknown }>('/api/star/order', input, { timeout: 30_000 }),
   checkin: () => api.post<Record<string, unknown>>('/api/star/checkin'),
+  confirmCredits: () => api.post<{ ok: true }>('/api/star/credits-confirm', {}),
   redeem: (code: string) => api.post<Record<string, unknown>>('/api/star/redeem', { code }),
   feedback: (input: { category: 'bug' | 'feature' | 'other'; message: string; contact?: string }) =>
     api.post<Record<string, unknown>>('/api/star/feedback', input),
